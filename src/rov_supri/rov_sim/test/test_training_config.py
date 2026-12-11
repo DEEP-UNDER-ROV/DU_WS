@@ -112,6 +112,16 @@ def test_launch_string_overrides_and_precedence():
         cfg = resolve_training_config(level=3, tether_links=200)
     assert cfg.tether_links == 60 and len(cfg.tether_segments) == 60
 
+    # out-of-range links warn even when the tether is off (L1 default)
+    for links, expect in ((200, 60), (2, 8)):
+        with pytest.warns(UserWarning):
+            cfg = resolve_training_config(level=1, tether_links=links)
+        assert cfg.use_tether is False and cfg.tether_links == expect
+        assert cfg.tether_segments == []
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert resolve_training_config(level=1).tether_links == 30
+
 
 def test_tether_segments_uniform_graded_and_clamp():
     segs = compute_tether_segments(55.0, 30, "graded")
@@ -133,12 +143,16 @@ def test_tether_segments_uniform_graded_and_clamp():
     with pytest.warns(UserWarning):
         assert len(compute_tether_segments(30.0, 2, "uniform")) == 8
 
-    # other lengths still sum exactly and stay strictly decreasing
-    for length in (20.0, 32.0, 45.0, 100.0):
-        s = compute_tether_segments(length, 30, "graded")
-        assert sum(s) == pytest.approx(length, abs=1e-6)
-        assert all(a > b for a, b in zip(s, s[1:]))
-        assert all(v > 0 for v in s)
+    # every (length, links) combination: exact sum, strictly decreasing, > 0
+    combos = [(20.0, 30), (30.0, 30), (32.0, 30), (45.0, 30), (100.0, 30),
+              (55.0, 60), (30.0, 60), (30.0, 8), (55.0, 8), (45.0, 20)]
+    combos += [(float(L), n) for L in range(8, 121, 7) for n in range(8, 61, 4)]
+    for length, n in combos:
+        s = compute_tether_segments(length, n, "graded")
+        assert len(s) == n
+        assert sum(s) == pytest.approx(length, abs=1e-6), (length, n)
+        assert all(a > b for a, b in zip(s, s[1:])), (length, n)
+        assert all(v > 0 for v in s), (length, n)
 
 
 def test_invalid_overrides_raise_value_error():
@@ -161,6 +175,13 @@ def test_invalid_overrides_raise_value_error():
         compute_tether_segments(-1.0, 30, "uniform")
     with pytest.raises(ValueError):
         compute_tether_segments(30.0, 30, "uniform", seg_len=0)
+    for args, kw in (((True, 30, "uniform"), {}), ((30.0, True, "uniform"), {}),
+                     ((30.0, None, "uniform"), {}), ((30.0, "x", "uniform"), {}),
+                     ((30.0, 30, "uniform"), {"seg_len": True}),
+                     ((30.0, 30, "uniform"), {"seg_len": "2"}),
+                     ((float("nan"), 30, "uniform"), {})):
+        with pytest.raises(ValueError):
+            compute_tether_segments(*args, **kw)
 
 
 def test_hull_obb_standoff_bow_and_stern_both_scales():
@@ -232,7 +253,7 @@ def test_layouts_are_deterministic_and_collision_free(scale, level):
             r1, r2 = ring[i], ring[(i + 1) % n]
             gap = math.hypot(r1["x"] - r2["x"], r1["y"] - r2["y"]) \
                 - r1["radius"] - r2["radius"]
-            assert lo - 0.35 <= gap <= hi, (gap, lo, hi)
+            assert lo <= gap <= hi, (gap, lo, hi)
 
     if a.ship_obb is not None:
         hl = SCALE_PRESETS[scale]["ship_length"] / 2.0

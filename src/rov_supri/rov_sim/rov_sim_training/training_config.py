@@ -37,6 +37,8 @@ TETHER_LINKS_MIN = 8
 TETHER_LINKS_MAX = 60
 GRADED_HEAD_LEN = 2.4  # anchor (clump) end of a graded tether
 GRADED_TAIL_LEN = 0.9  # ROV tail end of a graded tether
+GRADED_MIN_MEAN = 1.15  # below this mean link length use the linear taper
+GRADED_P_MIN, GRADED_P_MAX = 0.05, 4.0  # well-conditioned power-law exponents
 
 LEVEL_NAMES = {1: "rocks", 2: "wreck", 3: "wreck_rocks", 4: "mission"}
 SEDIMENT_MODES = ("hybrid", "3d", "2d")
@@ -122,8 +124,8 @@ class TrainingConfig:
     scale: str
     visibility: str
     far_clip: float
-    ambient: tuple
-    background: tuple
+    ambient: tuple[float, float, float]
+    background: tuple[float, float, float]
     sun_intensity: float
     current_speed: float
     current_dir: float
@@ -132,7 +134,7 @@ class TrainingConfig:
     tether_links: int
     tether_mode: str
     tether_length: float
-    tether_segments: list
+    tether_segments: list[float]
     sediment_plume: bool
     sediment_mode: str
     depth_fog: bool
@@ -144,14 +146,14 @@ class TrainingConfig:
     par_time_s: float
     max_time_s: float
     ship_scale: float
-    spawn_pos: tuple = SPAWN_POS
-    ship_pose: Optional[tuple] = None
-    ship_obb: Optional[tuple] = None
-    clump_pose: Optional[tuple] = None
-    gates: list = field(default_factory=list)
-    cable_waypoints: list = field(default_factory=list)
-    rock_placements: list = field(default_factory=list)
-    markers: list = field(default_factory=list)
+    spawn_pos: tuple[float, float, float] = SPAWN_POS
+    ship_pose: Optional[tuple[float, float, float, float]] = None
+    ship_obb: Optional[tuple[float, float, float, float, float]] = None
+    clump_pose: Optional[tuple[float, float, float, float]] = None
+    gates: list[dict[str, Any]] = field(default_factory=list)
+    cable_waypoints: list[tuple[float, float]] = field(default_factory=list)
+    rock_placements: list[dict[str, Any]] = field(default_factory=list)
+    markers: list[dict[str, Any]] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------
@@ -197,6 +199,12 @@ def point_to_polyline_distance_2d(px: float, py: float,
 # --------------------------------------------------------------------------
 # Tether segment solver
 # --------------------------------------------------------------------------
+def _is_real(v: Any) -> bool:
+    """True for finite int/float (bool and non-numeric types are rejected)."""
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and math.isfinite(v))
+
+
 def _clamp_links(links: int) -> int:
     clamped = max(TETHER_LINKS_MIN, min(TETHER_LINKS_MAX, links))
     if clamped != links:
@@ -210,7 +218,8 @@ def _graded_profile(total: float, n: int) -> list:
     """Strictly decreasing lengths (index 0 = anchor end) summing to ``total``."""
     mean = total / n
     head, tail = GRADED_HEAD_LEN, GRADED_TAIL_LEN
-    if tail < mean < head:
+    segs = None
+    if GRADED_MIN_MEAN < mean < head:
         # s_i = tail + (head - tail) * (1 - i/(n-1))**p ; mean(u**p) is
         # monotonically decreasing in p, so bisect p to hit the target mean.
         target = (mean - tail) / (head - tail)
@@ -227,8 +236,11 @@ def _graded_profile(total: float, n: int) -> list:
             else:
                 hi = mid
         p = 0.5 * (lo + hi)
-        segs = [tail + (head - tail) * u ** p for u in us]
-    else:  # length/links far from the nominal range: linear taper about the mean
+        # Extreme exponents flatten one end of the profile to equal floats, so
+        # only accept a well-conditioned solution.
+        if GRADED_P_MIN <= p <= GRADED_P_MAX:
+            segs = [tail + (head - tail) * u ** p for u in us]
+    if segs is None:  # outside the nominal range: linear taper about the mean
         segs = [mean * (1.45 - 0.9 * i / (n - 1)) for i in range(n)]
     scale = total / sum(segs)
     return [s * scale for s in segs]
@@ -245,16 +257,15 @@ def compute_tether_segments(total_length: float, links: int, mode: str,
     """
     if mode not in TETHER_MODES:
         raise ValueError(f"tether_mode must be one of {TETHER_MODES}, got {mode!r}")
-    if not (isinstance(total_length, (int, float)) and math.isfinite(total_length)
-            and total_length > 0):
-        raise ValueError(f"tether length must be > 0, got {total_length!r}")
+    if not _is_real(total_length) or total_length <= 0:
+        raise ValueError(f"tether length must be a number > 0, got {total_length!r}")
     if seg_len is not None:
-        if not (math.isfinite(seg_len) and seg_len > 0):
-            raise ValueError(f"tether_seg_len must be > 0, got {seg_len!r}")
+        if not _is_real(seg_len) or seg_len <= 0:
+            raise ValueError(f"tether_seg_len must be a number > 0, got {seg_len!r}")
         links = _clamp_links(int(round(total_length / seg_len)))
         mode = "uniform"
     else:
-        if int(links) != links:
+        if not _is_real(links) or int(links) != links:
             raise ValueError(f"tether_links must be an integer, got {links!r}")
         links = _clamp_links(int(links))
     total = float(total_length)
@@ -492,11 +503,9 @@ def resolve_training_config(level=1, scale="mini", visibility="",
         links = len(segments)
     else:
         segments = []
-        if seg_len is None:
-            links = max(TETHER_LINKS_MIN, min(TETHER_LINKS_MAX, links))
-        else:
-            links = max(TETHER_LINKS_MIN, min(TETHER_LINKS_MAX,
-                                              int(round(length / seg_len))))
+        # Still validate/clamp (and warn) so bad overrides never pass silently.
+        links = _clamp_links(links if seg_len is None
+                             else int(round(length / seg_len)))
 
     layout = _build_layout(lvl, scale_key)
     par, max_t = sp["times"][lvl]
