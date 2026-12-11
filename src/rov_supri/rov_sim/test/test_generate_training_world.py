@@ -35,23 +35,6 @@ def _parse_pose6(elem: ET.Element | None) -> tuple[float, float, float, float, f
     return tuple(vals[:6])  # type: ignore[return-value]
 
 
-def _rotate_rpy(rpy: tuple[float, float, float], v: tuple[float, float, float]) -> tuple[float, float, float]:
-    r, p, y = rpy
-    cr, sr = math.cos(r), math.sin(r)
-    cp, sp = math.cos(p), math.sin(p)
-    cy, sy = math.cos(y), math.sin(y)
-    m = (
-        (cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
-        (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
-        (-sp, cp * sr, cp * cr),
-    )
-    return (
-        m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
-        m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
-        m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2],
-    )
-
-
 def _point_aabb_distance(
     pt: tuple[float, float, float],
     bmin: tuple[float, float, float],
@@ -99,7 +82,7 @@ def _capsule_world_endpoints(link_elem: ET.Element) -> tuple[
     radius = float(cap.findtext("radius", "0"))
     cyl_len = float(cap.findtext("length", "0"))
     half_cyl = cyl_len / 2.0
-    axis = _rotate_rpy((roll, pitch, yaw), (0.0, 0.0, 1.0))
+    axis = gtw.rotate_rpy((roll, pitch, yaw), (0.0, 0.0, 1.0))
     # Hemisphere centers (capsule = swept segment [c0, c1] of radius r)
     c0 = (x - axis[0] * half_cyl, y - axis[1] * half_cyl, z - axis[2] * half_cyl)
     c1 = (x + axis[0] * half_cyl, y + axis[1] * half_cyl, z + axis[2] * half_cyl)
@@ -107,8 +90,13 @@ def _capsule_world_endpoints(link_elem: ET.Element) -> tuple[
 
 
 def test_valid_xml_no_fuel_and_depth_fog_sensor_switch(tmp_path: Path):
-    """Test 1: Valid XML for L1-L4 x mini/big, zero Fuel URLs, FPV sensor switch."""
+    """Test 1: Valid XML for L1-L4 x mini/big, zero Fuel/home URLs, FPV sensor switch."""
     fuel_needle = "fuel.gazebosim.org"
+    home_needle = "/" + "home" + "/"
+    for src_file in (SCRIPTS_DIR / "generate_training_world.py", Path(__file__)):
+        assert home_needle not in src_file.read_text(encoding="utf-8"), (
+            f"Hardcoded home path in {src_file.name}"
+        )
 
     for scale in ("mini", "big"):
         for level in (1, 2, 3, 4):
@@ -142,14 +130,19 @@ def test_valid_xml_no_fuel_and_depth_fog_sensor_switch(tmp_path: Path):
                 assert "gz-sim-particle-emitter-system" not in plugin_files
 
             model_names = {m.attrib.get("name") for m in world_root.findall("./world/model")}
+            include_names = {
+                inc.findtext("name", "").strip()
+                for inc in world_root.findall("./world/include")
+            }
             assert "sand_heightmap" in model_names
+            # udin_rov_pilot is ALWAYS top-level across L1-L4 (for CameraTracking)
+            assert "udin_rov_pilot" in (model_names | include_names)
 
-            # Buoyancy plugin targets the right scoped ROV entity name
+            # Buoyancy plugin targets udin_rov_pilot::base_link unconditionally
             buoy = world_root.find("./world/plugin[@filename='gz-sim-buoyancy-system']")
             assert buoy is not None
             enables = [e.text.strip() for e in buoy.findall("enable") if e.text]
-            expected_enable = "rov_tether::udin_rov_pilot" if cfg.use_tether else "udin_rov_pilot"
-            assert expected_enable in enables
+            assert enables == ["udin_rov_pilot::base_link"]
 
             # Default depth_fog=False -> camera on /fpv/image
             fpv = rov_root.find(".//sensor[@name='fpv_camera']")
@@ -158,13 +151,18 @@ def test_valid_xml_no_fuel_and_depth_fog_sensor_switch(tmp_path: Path):
             assert fpv.findtext("topic") == "/fpv/image"
             assert fpv.find(".//depth_camera") is None
 
-            # Silt emitter present iff 3D plume active
+            # Silt emitter present iff 3D plume active (Ogre2 material + downward pitch)
             emitter = rov_root.find(".//particle_emitter[@name='silt_emitter']")
             if cfg.sediment_plume and cfg.sediment_mode in ("hybrid", "3d"):
                 assert emitter is not None
                 assert emitter.findtext("emitting") == "false"
                 assert float(emitter.findtext("rate", "0")) == pytest.approx(20.0)
                 assert float(emitter.findtext("lifetime", "0")) == pytest.approx(5.0)
+                assert emitter.find("material/diffuse") is not None
+                assert emitter.find("color_start") is None
+                assert emitter.find("color_end") is None
+                epose = _parse_pose6(emitter.find("pose"))
+                assert epose[4] == pytest.approx(1.5708, abs=1e-3)
             else:
                 assert emitter is None
 
@@ -192,7 +190,7 @@ def test_subsea_cable_and_tether_links_uniform_and_graded(tmp_path: Path):
     b_l1 = gtw.generate_world_bundle(cfg_l1, tmp_path / "l1", MODELS_ROOT)
     w_l1 = ET.parse(b_l1["world"]).getroot()
     assert w_l1.find("./world/model[@name='subsea_cable']") is not None
-    assert w_l1.find("./world/model[@name='rov_tether']") is None
+    assert w_l1.find(".//model[@name='rov_tether']") is None
 
     # L3 mini (uniform) and L4 big (graded + subsea_cable)
     for tag, kw in (
@@ -208,14 +206,19 @@ def test_subsea_cable_and_tether_links_uniform_and_graded(tmp_path: Path):
             assert cable is not None
             assert len(cable.findall("./link/visual")) >= len(cfg.cable_waypoints)
 
-        tether = w.find("./world/model[@name='rov_tether']")
+        # udin_rov_pilot is top-level; rov_tether is nested inside it at -spawn_pos
+        rov = w.find("./world/model[@name='udin_rov_pilot']")
+        assert rov is not None
+        assert rov.findtext("self_collide") == "false"
+        tether = rov.find("./model[@name='rov_tether']")
         assert tether is not None
         assert tether.findtext("self_collide") == "false"
 
-        # Nested ROV include keeps name udin_rov_pilot
-        inc = tether.find("include")
-        assert inc is not None
-        assert inc.findtext("name") == "udin_rov_pilot"
+        # Nested rov_tether pose cancels udin_rov_pilot pose so link poses are world-frame
+        rov_p = _parse_pose6(rov.find("pose"))
+        tet_p = _parse_pose6(tether.find("pose"))
+        for i in range(3):
+            assert rov_p[i] + tet_p[i] == pytest.approx(0.0, abs=1e-6)
 
         links = tether.findall("link")
         assert len(links) == cfg.tether_links
@@ -229,14 +232,18 @@ def test_subsea_cable_and_tether_links_uniform_and_graded(tmp_path: Path):
             assert total_len == pytest.approx(cfg.tether_segments[idx], abs=1e-4)
             measured_lens.append(total_len)
 
-        # Universal joints: anchor + (N-1) inter-link + rov_joint = N + 1
-        joints = tether.findall("joint")
-        assert len(joints) == cfg.tether_links + 1
-        assert all(j.attrib.get("type") == "universal" for j in joints)
-        assert joints[0].findtext("parent") == "world"
-        assert joints[0].findtext("child") == "link_0"
-        assert joints[-1].findtext("parent") == f"link_{cfg.tether_links - 1}"
-        assert joints[-1].findtext("child") == "udin_rov_pilot::base_link"
+        # Universal joints: anchor + (N-1) inter-link on rov_tether, plus rov_joint on udin_rov_pilot
+        tether_joints = tether.findall("joint")
+        assert len(tether_joints) == cfg.tether_links
+        assert all(j.attrib.get("type") == "universal" for j in tether_joints)
+        assert tether_joints[0].findtext("parent") == "world"
+        assert tether_joints[0].findtext("child") == "link_0"
+
+        rov_joint = rov.find("./joint[@name='rov_joint']")
+        assert rov_joint is not None
+        assert rov_joint.attrib.get("type") == "universal"
+        assert rov_joint.findtext("parent") == f"rov_tether::link_{cfg.tether_links - 1}"
+        assert rov_joint.findtext("child") == "base_link"
 
         if cfg.tether_mode == "graded":
             # Graded on big: strictly decreasing from clump anchor to ROV tail
@@ -253,6 +260,7 @@ def test_tether_zero_spawn_interpenetration(tmp_path: Path):
         ("l4_mini", dict(level=4, scale="mini", tether_links=20)),
         ("l3_big", dict(level=3, scale="big", tether_links=30)),
         ("l4_big", dict(level=4, scale="big", tether_links=45)),
+        ("l3_mid", dict(level=3, scale="mini", tether_length=15.0, tether_links=16)),
         ("l3_short", dict(level=3, scale="mini", tether_length=5.0, tether_links=8)),
     ]
     for tag, kw in cases:
@@ -260,7 +268,7 @@ def test_tether_zero_spawn_interpenetration(tmp_path: Path):
         assert cfg.clump_pose is not None
         bundle = gtw.generate_world_bundle(cfg, tmp_path / tag, MODELS_ROOT)
         w = ET.parse(bundle["world"]).getroot()
-        tether = w.find("./world/model[@name='rov_tether']")
+        tether = w.find(".//model[@name='rov_tether']")
         assert tether is not None
         links = tether.findall("link")
         assert len(links) == cfg.tether_links

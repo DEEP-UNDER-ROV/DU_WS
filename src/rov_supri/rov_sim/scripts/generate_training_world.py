@@ -18,11 +18,14 @@ resolves.  Training meshes are referenced by absolute ``file://`` URIs built fro
 Tether topology
 ---------------
 Gazebo worlds cannot hold joints, and a joint cannot span two sibling top-level
-models.  When ``use_tether`` is on, the ROV is therefore *nested* in the
-``rov_tether`` model (``<include>`` named ``udin_rov_pilot``) so that the chain
-can end on ``udin_rov_pilot::base_link``; the other end hangs from ``world`` at
-the clump weight's mooring eye.  Without a tether the ROV is a plain top-level
-include.
+models.  To keep ``udin_rov_pilot`` as a top-level model across all levels
+(preserving ``CameraTracking`` target ``udin_rov_pilot`` and identical
+``hull_contact`` collider prefixes on L1-L4), when ``use_tether`` is on we
+inline top-level ``<model name="udin_rov_pilot">`` at ``spawn_pos``, nest
+``<model name="rov_tether">`` inside it at ``-spawn_pos`` (so ``link_0..N-1``
+remain in exact world coordinates), and join ``rov_tether::link_{N-1}`` to
+``base_link`` with a ``universal`` ``rov_joint``.  Buoyancy is enabled on
+``udin_rov_pilot::base_link`` unconditionally so tether capsules stay neutral.
 """
 from __future__ import annotations
 
@@ -155,7 +158,10 @@ def _slack_loop_path(a: Vec3, p: Vec3, total: float):
     Returns ``(pos(s), path_length)``; ``pos`` extrapolates +X beyond the end.
     """
     dx = p[0] - a[0]
-    r_max = (total - dx - 1.0) / (2.0 * math.pi - 2.0)
+    r_max = min(
+        (total - dx - 1.0) / (2.0 * math.pi - 2.0),
+        (total + dx) / (2.0 * math.pi + 2.0),
+    )
     if r_max < 1.0:
         return None
     r = min(max(3.0, 0.1 * total), r_max)
@@ -308,8 +314,8 @@ def _indent(text: str, n: int) -> str:
 
 
 def _tether_model_sdf(cfg: TrainingConfig, pts: list[Vec3],
-                      rov_name: str = "udin_rov_pilot") -> str:
-    """``rov_tether`` model: capsule chain + universal joints + nested ROV."""
+                      rov_sdf_text: str) -> str:
+    """Top-level ``udin_rov_pilot`` with nested ``rov_tether`` and ``rov_joint``."""
     seg = cfg.tether_segments
     n = len(seg)
     r = TETHER_RADIUS
@@ -376,12 +382,24 @@ def _tether_model_sdf(cfg: TrainingConfig, pts: list[Vec3],
         li = _norm(_sub(pts[i + 1], pts[i]))
         joints.append(joint(f"joint_{i}", f"link_{i - 1}", f"link_{i}",
                             _vec(0, 0, -li / 2.0, 0, 0, 0)))
-    # ROV end: last link -> base_link, located at the rear attachment point.
-    # Axes lie in the base_link frame (Y, Z) so only roll about the cable is locked.
-    rov_joint = f"""\
+
+    sx, sy, sz = cfg.spawn_pos
+    body = "\n".join(links)
+    jbody = "\n".join(joints)
+    tether_xml = f"""\
+<model name="rov_tether">
+  <pose>{_vec(-sx, -sy, -sz, 0, 0, 0)}</pose>
+  <self_collide>false</self_collide>
+{_indent(body, 2)}
+{_indent(jbody, 2)}
+</model>"""
+
+    # ROV end: rov_tether::link_{N-1} -> base_link at the rear attachment point.
+    # Axes lie in base_link frame (Y, Z) so only roll about the cable is locked.
+    rov_joint_xml = f"""\
 <joint name="rov_joint" type="universal">
-  <parent>link_{n - 1}</parent>
-  <child>{rov_name}::base_link</child>
+  <parent>rov_tether::link_{n - 1}</parent>
+  <child>base_link</child>
   <pose>{_vec(*ROV_TAIL_ATTACH, 0, 0, 0)}</pose>
   <axis>
     <xyz>0 1 0</xyz>
@@ -392,22 +410,25 @@ def _tether_model_sdf(cfg: TrainingConfig, pts: list[Vec3],
     <dynamics><damping>{_f(TETHER_JOINT_DAMPING)}</damping></dynamics>
   </axis2>
 </joint>"""
-    joints.append(rov_joint)
 
-    spawn = cfg.spawn_pos
-    body = "\n".join(links)
-    jbody = "\n".join(joints)
-    return f"""\
-<model name="rov_tether">
-  <self_collide>false</self_collide>
-  <include>
-    <uri>model://udin_rov_pilot</uri>
-    <name>{rov_name}</name>
-    <pose>{_vec(*spawn, 0, 0, 0)}</pose>
-  </include>
-{_indent(body, 2)}
-{_indent(jbody, 2)}
-</model>"""
+    root = ET.fromstring(rov_sdf_text)
+    rov_model = root.find("model") if root.tag == "sdf" else root
+    if rov_model is None:
+        raise ValueError("rendered udin_rov_pilot SDF has no <model>")
+    rov_model.set("name", "udin_rov_pilot")
+    for old in rov_model.findall("pose"):
+        rov_model.remove(old)
+    pose_el = ET.Element("pose")
+    pose_el.text = _vec(sx, sy, sz, 0, 0, 0)
+    rov_model.insert(0, pose_el)
+    if rov_model.find("self_collide") is None:
+        sc_el = ET.Element("self_collide")
+        sc_el.text = "false"
+        rov_model.insert(1, sc_el)
+    rov_model.append(ET.fromstring(tether_xml))
+    rov_model.append(ET.fromstring(rov_joint_xml))
+    ET.indent(rov_model, space="  ")
+    return ET.tostring(rov_model, encoding="unicode")
 
 
 def _cable_model_sdf(waypoints: list[tuple[float, float]]) -> str:
@@ -517,7 +538,7 @@ def _render_rov_model(cfg: TrainingConfig, template: str) -> str:
     if cfg.sediment_plume and cfg.sediment_mode in ("hybrid", "3d"):
         silt = f"""\
 <particle_emitter name="silt_emitter" type="box">
-        <pose>0 0 -0.12 0 0 0</pose>
+        <pose>0 0 -0.12 0 1.5708 0</pose>
         <emitting>false</emitting>
         <size>0.5 0.4 0.05</size>
         <particle_size>0.08 0.08 0.08</particle_size>
@@ -526,8 +547,11 @@ def _render_rov_model(cfg: TrainingConfig, template: str) -> str:
         <min_velocity>0.02</min_velocity>
         <max_velocity>0.12</max_velocity>
         <scale_rate>0.4</scale_rate>
-        <color_start>0.45 0.38 0.28 0.35</color_start>
-        <color_end>0.45 0.38 0.28 0.0</color_end>
+        <material>
+          <ambient>0.35 0.29 0.21 0.4</ambient>
+          <diffuse>0.45 0.38 0.28 0.4</diffuse>
+          <specular>0.05 0.05 0.05 0.4</specular>
+        </material>
         <topic>{SILT_TOPIC}</topic>
       </particle_emitter>"""
     else:
@@ -615,12 +639,11 @@ def _layout_extent(cfg: TrainingConfig, tether_pts: list[Vec3] | None,
 
 
 def _world_sdf(cfg: TrainingConfig, models_root: Path, world_name: str,
-               tether_pts: list[Vec3] | None) -> str:
+               tether_pts: list[Vec3] | None, rov_sdf_text: str) -> str:
     bg = _vec(*cfg.background)
     amb = _vec(*cfg.ambient)
     emitter_on = cfg.sediment_plume and cfg.sediment_mode in ("hybrid", "3d")
 
-    buoy_target = "rov_tether::udin_rov_pilot" if tether_pts is not None else "udin_rov_pilot"
     plugins = [
         '<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>',
         '<plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>',
@@ -637,7 +660,7 @@ def _world_sdf(cfg: TrainingConfig, models_root: Path, world_name: str,
         "      <density>1</density>\n"
         "    </density_change>\n"
         "  </graded_buoyancy>\n"
-        f"  <enable>{buoy_target}</enable>\n"
+        "  <enable>udin_rov_pilot::base_link</enable>\n"
         "</plugin>",
     ]
     if emitter_on:
@@ -667,11 +690,12 @@ def _world_sdf(cfg: TrainingConfig, models_root: Path, world_name: str,
 
     sx, sy, sz = cfg.spawn_pos
     if tether_pts is not None:
-        parts.append(_tether_model_sdf(cfg, tether_pts))
+        parts.append(_tether_model_sdf(cfg, tether_pts, rov_sdf_text))
     else:
         parts.append(f"""\
 <include>
   <uri>model://udin_rov_pilot</uri>
+  <name>udin_rov_pilot</name>
   <pose>{_vec(sx, sy, sz, 0, 0, 0)}</pose>
 </include>""")
 
@@ -754,16 +778,16 @@ def generate_world_bundle(cfg: TrainingConfig, out_dir: Path,
     out_dir.mkdir(parents=True, exist_ok=True)
     rov_dir = out_dir / "udin_rov_pilot"
     rov_dir.mkdir(parents=True, exist_ok=True)
-    (rov_dir / "model.sdf").write_text(
-        _render_rov_model(cfg, template.read_text(encoding="utf-8")),
-        encoding="utf-8")
+    rov_sdf_text = _render_rov_model(cfg, template.read_text(encoding="utf-8"))
+    (rov_dir / "model.sdf").write_text(rov_sdf_text, encoding="utf-8")
     shutil.copyfile(config, rov_dir / "model.config")
 
     world_name = f"rov_train_l{cfg.level}"
     tether_pts = compute_tether_points(cfg) if cfg.use_tether else None
     world_path = out_dir / f"{world_name}.world"
-    world_path.write_text(_world_sdf(cfg, models_root, world_name, tether_pts),
-                          encoding="utf-8")
+    world_path.write_text(
+        _world_sdf(cfg, models_root, world_name, tether_pts, rov_sdf_text),
+        encoding="utf-8")
     meta_path = out_dir / f"{world_name}_meta.json"
     tmp = meta_path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(_meta_dict(cfg, world_name, tether_pts), indent=2),
