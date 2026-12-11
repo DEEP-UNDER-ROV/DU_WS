@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="rock_arch">
+    <static>true</static>
+    <link name="link">
+      <!-- Separated box collisions keep the 4.3 m x 2.55 m swim-through corridor open -->
+      <collision name="left_pillar_collision">
+        <pose>0 -2.85 1.35 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1.70 1.40 2.70</size>
+          </box>
+        </geometry>
+      </collision>
+      <collision name="right_pillar_collision">
+        <pose>0 2.85 1.35 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1.70 1.40 2.70</size>
+          </box>
+        </geometry>
+      </collision>
+      <collision name="top_lintel_collision">
+        <pose>0 0 3.15 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1.70 6.80 1.20</size>
+          </box>
+        </geometry>
+      </collision>
+      <visual name="rock_arch_visual">
+        <geometry>
+          <mesh>
+            <uri>meshes/rock_arch.obj</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.18 0.20 0.19 1</ambient>
+          <diffuse>0.33 0.36 0.34 1</diffuse>
+          <specular>0.08 0.08 0.08 1</specular>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

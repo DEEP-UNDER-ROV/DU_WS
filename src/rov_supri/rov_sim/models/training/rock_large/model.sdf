@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="rock_large">
+    <static>true</static>
+    <link name="link">
+      <collision name="rock_large_collision">
+        <geometry>
+          <mesh>
+            <uri>meshes/rock_large.obj</uri>
+          </mesh>
+        </geometry>
+      </collision>
+      <visual name="rock_large_visual">
+        <geometry>
+          <mesh>
+            <uri>meshes/rock_large.obj</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.149 0.160 0.165 1</ambient>
+          <diffuse>0.270 0.290 0.300 1</diffuse>
+          <specular>0.08 0.08 0.08 1</specular>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>
