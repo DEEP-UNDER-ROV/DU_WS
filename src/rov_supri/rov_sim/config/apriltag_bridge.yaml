@@ -1,0 +1,13 @@
+# Twist in the tag frame (x along the tag normal), e.g. from teleop_twist_keyboard
+- ros_topic_name: /apriltag/cmd_vel
+  gz_topic_name: /model/apriltag/cmd_vel
+  ros_type_name: geometry_msgs/msg/Twist
+  gz_type_name: gz.msgs.Twist
+  direction: ROS_TO_GZ
+
+# ground truth pose and velocity of the tag in the world frame
+- ros_topic_name: /apriltag/odom
+  gz_topic_name: /model/apriltag/odometry
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS

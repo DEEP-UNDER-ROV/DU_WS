@@ -1,0 +1,24 @@
+<launch>
+  <arg name="world" default="shipwreck" description="Name of the running world"/>
+  <arg name="tag_name" default="apriltag" description="Gazebo model name; the bridge file uses /model/apriltag/..."/>
+  <arg name="tag_id" default="0" description="tag36h11 id, 0..586"/>
+  <arg name="tag_size" default="0.2065" description="Black border edge in metres, same as apriltag_ros size"/>
+  <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
+  <arg name="apriltag_spawn_file" default="spawn_apriltag.yaml" description="Spawn pose file, section /**/spawn_{tag_name}"/>
+  <arg name="apriltag_bridge_file" default="apriltag_bridge.yaml" description="Bridge for cmd_vel and ground truth odometry"/>
+  <arg name="use_bridge" default="true" description="Start the tag cmd_vel and odometry bridge"/>
+
+  <let name="tag_sdf"
+       value="$(command '$(find-pkg-prefix rov_sim)/lib/rov_sim/apriltag_sdf.py --name $(var tag_name) --id $(var tag_id) --size $(var tag_size)')"/>
+
+  <node pkg="ros_gz_sim" exec="create" name="spawn_$(var tag_name)" output="screen">
+    <param from="$(var param_dir)/$(var apriltag_spawn_file)"/>
+    <param name="world" value="$(var world)"/>
+    <param name="name" value="$(var tag_name)"/>
+    <param name="string" value="$(var tag_sdf)" type="str"/>
+  </node>
+
+  <node pkg="ros_gz_bridge" exec="parameter_bridge" name="$(var tag_name)_bridge" output="screen" if="$(var use_bridge)">
+    <param name="config_file" value="$(var param_dir)/$(var apriltag_bridge_file)"/>
+  </node>
+</launch>
