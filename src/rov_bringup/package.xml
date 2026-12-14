@@ -11,6 +11,9 @@
 
   <exec_depend>rov_mavros</exec_depend>
   <exec_depend>rov_sim</exec_depend>
+  <exec_depend>topic_tools</exec_depend>
+  <exec_depend>rov_vision</exec_depend>
+  <exec_depend>apriltag_ros</exec_depend>
   <depend>imu_filter_madgwick</depend>
 
   <test_depend>ament_lint_auto</test_depend>

@@ -2,39 +2,71 @@
   <arg name="use_sim" default="false" description="true: start the simulation from rov_sim and connect MAVROS to it"/>
 
   <arg name="param_dir" default="$(find-pkg-share rov_bringup)/config"/>
-  <arg name="param_file" default="sim/ardusupri.params"/>
-  <arg name="bridge_file" default="sim/rov_bridge.yaml"/>
-  <arg name="pluginlists_file" default="mavros/apm_pluginlists.yaml"/>
+  <!-- rov_sim -->
+  <arg name="spawn_file" default="sim/spawn_vehicle.yaml"/>
+  <arg name="bridge_file" default="sim/bridge.yaml"/>
+  <arg name="sitl_param_file" default="sim/ardusupri.params"/>
+  <arg name="imu_file" default="sim/imu_converter.yaml"/>
+  <arg name="depth_file" default="sim/depth_converter.yaml"/>
+  <arg name="apriltag_spawn_file" default="sim/spawn_apriltag.yaml"/>
+  <arg name="apriltag_bridge_file" default="sim/apriltag_bridge.yaml"/>
+  <!-- rov_mavros -->
+  <arg name="pluginlists_file" default="mavros/apm_pluginlist.yaml"/>
   <arg name="apm_config_file" default="mavros/apm_config.yaml"/>
   <arg name="mavros_param_file" default="mavros/mavros.yaml"/>
   <arg name="slam_mavros_file" default="mavros/slam_to_mavros.yaml"/>
+  <arg name="message_rates_file" default="mavros/message_rates.yaml"/>
+
   <!-- rov_sim -->
-  <arg name="world" default="shipwreck.world" description="World file name inside rov_sim/worlds"/>
-  <arg name="use_bridge" default="true" description="Start ros_gz_bridge and image relays"/>
-  <arg name="use_tf" default="true" description="Publish static TF for the D455 camera"/>
+  <arg name="world" default="shipwreck" description="World name inside rov_sim/worlds"/>
   <arg name="instance" default="0" description="ArduSub instance ID"/>
-  <arg name="param_file" default="$(find-pkg-share rov_sim)/params/ping.params" description="Extra ArduSub param file"/>
+  <arg name="sysid" default="$(eval '$(var instance) + 1')" description="MAVLink system ID, instance + 1 like --auto-sysid"/>
+  <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link; y 0.0475 centres the camera body"/>
+  <arg name="camera_depth" default="false" description="Simulate the D455 depth stream; the real ROV runs with depth off"/>
+  <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
+  <arg name="sensor_noise" default="true" description="IMU noise of the D455, false for ideal data"/>
+  <arg name="use_bridge" default="true" description="Start ros_gz_bridge"/>
+  <arg name="use_tf" default="true" description="Publish static TF for the D455 camera"/>
+  <arg name="use_mavproxy" default="false" description="Run MAVProxy; false: SITL sends straight to MAVROS on UDP 5760 + 10 * instance"/>
   <arg name="use_map" default="false" description="Open the MAVProxy map"/>
   <arg name="use_console" default="false" description="Open the MAVProxy console"/>
-
-  <arg name="sysid" default="1" description="MAVLink system ID of the vehicle"/>
+  <arg name="use_apriltag" default="false" description="Spawn a tag36h11 AprilTag that moves on /apriltag/cmd_vel"/>
+  <arg name="tag_id" default="0" description="tag36h11 id, 0..586"/>
+  <arg name="tag_size" default="0.2065" description="Black border edge in metres, same as apriltag_ros size"/>
 
   <!-- rov_mavros -->
-  <arg name="sim_url" default="udp://:14550@" description="FCU url used when use_sim:=true"/>
+  <arg name="sim_url"
+       default="$(eval '\'udp://:%d@\' % (14550 + 10 * $(var instance)) if \'$(var use_mavproxy)\' == \'true\' else \'udp://:%d@\' % (5760 + 10 * $(var instance))')"
+       description="FCU url used when use_sim:=true, follows instance and use_mavproxy"/>
   <arg name="real_fc_url" default="serial:///dev/ttyACM0:921600" description="FCU url used when use_sim:=false"/>
-  <arg name="gcs_ip" default="192.168.2.1:14550" description="GCS IP"/>
+  <arg name="gcs_ip"
+       default="$(eval '\'127.0.0.1:14550\' if \'$(var use_sim)\' == \'true\' else \'192.168.2.1:14550\'')"
+       description="GCS ip:port, localhost in sim, the ROV network on the real vehicle"/>
 
   <include file="$(find-pkg-share rov_sim)/launch/rov_sim.launch.xml" if="$(var use_sim)">
+    <arg name="param_dir" value="$(var param_dir)"/>
+    <arg name="spawn_file" value="$(var spawn_file)"/>
+    <arg name="bridge_file" value="$(var bridge_file)"/>
+    <arg name="sitl_param_file" value="$(var sitl_param_file)"/>
+    <arg name="imu_file" value="$(var imu_file)"/>
+    <arg name="depth_file" value="$(var depth_file)"/>
     <arg name="world" value="$(var world)"/>
-    <arg name="use_bridge" value="$(var use_bridge)"/>
-    <arg name="use_tf" value="$(var use_tf)"/>
     <arg name="instance" value="$(var instance)"/>
     <arg name="sysid" value="$(var sysid)"/>
-    <arg name="param_dir" value="$(var param_dir)"/>
-    <arg name="param_file" value="$(var param_file)"/>
-    <arg name="bridge_file" value="$(var bridge_file)"/>
+    <arg name="camera_pose" value="$(var camera_pose)"/>
+    <arg name="camera_depth" value="$(var camera_depth)"/>
+    <arg name="camera_color" value="$(var camera_color)"/>
+    <arg name="sensor_noise" value="$(var sensor_noise)"/>
+    <arg name="use_bridge" value="$(var use_bridge)"/>
+    <arg name="use_tf" value="$(var use_tf)"/>
+    <arg name="use_mavproxy" value="$(var use_mavproxy)"/>
     <arg name="use_map" value="$(var use_map)"/>
     <arg name="use_console" value="$(var use_console)"/>
+    <arg name="apriltag_spawn_file" value="$(var apriltag_spawn_file)"/>
+    <arg name="apriltag_bridge_file" value="$(var apriltag_bridge_file)"/>
+    <arg name="use_apriltag" value="$(var use_apriltag)"/>
+    <arg name="tag_id" value="$(var tag_id)"/>
+    <arg name="tag_size" value="$(var tag_size)"/>
   </include>
 
   <include file="$(find-pkg-share rov_mavros)/launch/rov_mavros.launch.xml">
@@ -43,9 +75,11 @@
     <arg name="apm_config_file" value="$(var apm_config_file)"/>
     <arg name="mavros_param_file" value="$(var mavros_param_file)"/>
     <arg name="slam_mavros_file" value="$(var slam_mavros_file)"/>
+    <arg name="message_rates_file" value="$(var message_rates_file)"/>
     <arg name="use_sim" value="$(var use_sim)"/>
     <arg name="sim_url" value="$(var sim_url)"/>
     <arg name="gcs_ip" value="$(var gcs_ip)"/>
+    <arg name="target_system_id" value="$(var sysid)"/>
     <arg name="real_fc_url" value="$(var real_fc_url)"/>
   </include>
 </launch>

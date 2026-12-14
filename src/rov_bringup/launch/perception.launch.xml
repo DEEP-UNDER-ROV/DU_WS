@@ -30,6 +30,13 @@
     </group>
   </group>
 
+  <group if="$(var use_sim)">
+    <node pkg="topic_tools" exec="relay" name="left_ir_relay" output="screen"
+          args="/camera/infra1/image_rect_raw /corrected/left/image_raw"/>
+    <node pkg="topic_tools" exec="relay" name="right_ir_relay" output="screen"
+          args="/camera/infra2/image_rect_raw /corrected/right/image_raw"/>
+  </group>
+
   <group if="$(var use_depth_estimation)">
     <include file="$(find-pkg-share rov_vision)/launch/depth_estimation.launch.xml">
       <arg name="param_dir" value="$(var param_dir)"/>
