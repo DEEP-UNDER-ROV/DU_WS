@@ -1,0 +1,14 @@
+<launch>
+  <arg name="world" default="shipwreck" description="World name, loads worlds/{world}.sdf"/>
+
+  <let name="rov_sim_share" value="$(find-pkg-share rov_sim)"/>
+  <let name="rov_sim_prefix" value="$(find-pkg-prefix rov_sim)"/>
+
+  <set_env name="GZ_SIM_RESOURCE_PATH" value="$(var rov_sim_share)/models:$(var rov_sim_share)/worlds"/>
+  <set_env name="GZ_SIM_SYSTEM_PLUGIN_PATH" value="$(var rov_sim_prefix)/lib/rov_sim"/>
+
+  <executable cmd="gz sim -v4 -r $(var rov_sim_share)/worlds/$(var world).sdf" output="screen"/>
+
+  <node pkg="ros_gz_bridge" exec="parameter_bridge" name="clock_bridge" output="screen"
+        args="/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock"/>
+</launch>

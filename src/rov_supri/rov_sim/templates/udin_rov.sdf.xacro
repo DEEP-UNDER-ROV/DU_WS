@@ -1,0 +1,156 @@
+<?xml version="1.0"?>
+<sdf xmlns:xacro="http://ros.org/wiki/xacro" version="1.9">
+  <xacro:arg name="name" default="udin_rov"/>
+  <xacro:arg name="namespace" default=""/>
+  <xacro:arg name="fdm_port" default="9002"/>
+  <xacro:arg name="camera_pose" default="0.30,0.0475,0,0,0,0"/>
+  <xacro:arg name="camera_depth" default="false"/>
+  <xacro:arg name="camera_color" default="true"/>
+  <xacro:arg name="sensor_noise" default="true"/>
+
+  <xacro:include filename="$(find rov_sim)/templates/thruster.xacro"/>
+  <xacro:include filename="$(find rov_sim)/templates/d455.xacro"/>
+
+  <xacro:property name="name" value="$(arg name)"/>
+  <xacro:property name="ns" value="$(arg namespace)"/>
+  <xacro:property name="topic_prefix" value="${'/' + ns if ns else ''}"/>
+  <xacro:property name="frame_prefix" value="${ns + '/' if ns else ''}"/>
+
+  <model name="${name}">
+    <link name="base_link">
+      <inertial>
+        <pose>0.006874 0.005330 -0.006926 0 0 0</pose>
+        <mass>18.485</mass>
+        <inertia>
+          <ixx>0.492558</ixx> <iyy>0.758506</iyy> <izz>0.919455</izz> <ixy>0.002052</ixy> <ixz>0.019287</ixz> <iyz>0.000148</iyz>
+        </inertia>
+      </inertial>
+
+      <visual name="base_link_visual">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://udin_rov/meshes/udin.glb</uri>
+            <scale>0.001 0.001 0.001</scale>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name="base_link_collision">
+        <pose>0.006874 0.005330 -0.006926 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.5 0.4 0.09017</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <sensor name="imu_sensor" type="imu">
+        <pose>0 0 0 3.142 0 0</pose>
+        <always_on>1</always_on>
+        <update_rate>1000.0</update_rate>
+      </sensor>
+
+      <sensor name="rangefinder" type="gpu_lidar">
+        <pose>0 0 -0.05 0 1.5708 0</pose>
+        <topic>${topic_prefix}/rangefinder</topic>
+        <update_rate>20</update_rate>
+        <always_on>1</always_on>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0</min_angle>
+              <max_angle>0</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.3</min>
+            <max>30</max>
+            <resolution>0.01</resolution>
+          </range>
+        </lidar>
+      </sensor>
+    </link>
+
+    <xacro:d455 parent="base_link"
+                pose="${'$(arg camera_pose)'.replace(',', ' ')}"
+                topic_prefix="${topic_prefix}"
+                frame_prefix="${frame_prefix}"
+                noise="$(arg sensor_noise)"
+                enable_depth="$(arg camera_depth)"
+                enable_color="$(arg camera_color)"/>
+
+    <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
+      <link_name>base_link</link_name>
+      <water_density>1025.0</water_density>
+
+      <!-- added mass -->
+      <xDotU>-8.00</xDotU>
+      <yDotV>-8.00</yDotV>
+      <zDotW>-12.00</zDotW>
+      <kDotP>-0.16</kDotP>
+      <mDotQ>-0.30</mDotQ>
+      <nDotR>-0.30</nDotR>
+
+      <!-- linear damping -->
+      <xU>0</xU>
+      <yV>0</yV>
+      <zW>0</zW>
+      <kP>-0.8</kP>
+      <mQ>0</mQ>
+      <nR>0</nR>
+
+      <!-- quadratic damping -->
+      <xUabsU>-69.8</xUabsU>
+      <yVabsV>-66.3</yVabsV>
+      <zWabsW>-133</zWabsW>
+      <kPabsP>-0.4</kPabsP>
+      <mQabsQ>-1.19</mQabsQ>
+      <nRabsR>-0.482</nRabsR>
+    </plugin>
+
+    <!-- horizontal left / right -->
+    <xacro:t200_thruster id="1" pose="0 0.2225 0 0 0 0" prop_pose="0 0 0 0 0 1.571"
+                         prop="ccw" axis="1 0 0" thrust_coefficient="0.02"/>
+    <xacro:t200_thruster id="2" pose="0 -0.2225 0 0 0 0" prop_pose="0 0 0 0 0 -1.571"
+                         prop="cw" axis="1 0 0" thrust_coefficient="0.02"/>
+    <!-- front left / right -->
+    <xacro:t200_thruster id="3" pose="0.189 0.215 0 -0.785 0 0" prop_pose="0 0 0 1.571 0 0"
+                         prop="cw" axis="0 0 1" thrust_coefficient="-0.02"/>
+    <xacro:t200_thruster id="4" pose="0.189 -0.215 0 0.785 0 0" prop_pose="0 0 0 1.571 0 0"
+                         prop="ccw" axis="0 0 1" thrust_coefficient="-0.02"/>
+    <!-- back left / right -->
+    <xacro:t200_thruster id="5" pose="-0.189 0.215 0 0.785 0 0" prop_pose="0 0 0 -1.571 0 1.571"
+                         prop="ccw" axis="0 0 1" thrust_coefficient="-0.02"/>
+    <xacro:t200_thruster id="6" pose="-0.189 -0.215 0 -0.785 0 0" prop_pose="0 0 0 1.571 0 1.571"
+                         prop="cw" axis="0 0 1" thrust_coefficient="-0.02"/>
+
+    <plugin name="ArduPilotPlugin" filename="libArduPilotPlugin.so">
+      <fdm_addr>127.0.0.1</fdm_addr>
+      <fdm_port_in>$(arg fdm_port)</fdm_port_in>
+      <connectionTimeoutMaxCount>5</connectionTimeoutMaxCount>
+      <lock_step>1</lock_step>
+
+      <!-- gazebo body FLU to ardupilot body FRD -->
+      <modelXYZToAirplaneXForwardZDown>0 0 0 3.142 0 0</modelXYZToAirplaneXForwardZDown>
+      <!-- gazebo world ENU to ardupilot world NED -->
+      <gazeboXYZToNED>0 0 0 3.142 0 1.571</gazeboXYZToNED>
+
+      <imuName>imu_sensor</imuName>
+      <sensor>
+        <type>RANGEFINDER</type>
+        <index>1</index>
+        <topic>${topic_prefix}/rangefinder</topic>
+      </sensor>
+
+      <xacro:t200_control id="1" model_name="${name}"/>
+      <xacro:t200_control id="2" model_name="${name}"/>
+      <xacro:t200_control id="3" model_name="${name}"/>
+      <xacro:t200_control id="4" model_name="${name}"/>
+      <xacro:t200_control id="5" model_name="${name}"/>
+      <xacro:t200_control id="6" model_name="${name}"/>
+    </plugin>
+  </model>
+</sdf>

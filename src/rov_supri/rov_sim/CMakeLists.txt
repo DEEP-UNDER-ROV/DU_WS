@@ -5,11 +5,53 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# find dependencies
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 find_package(ament_cmake REQUIRED)
-# uncomment the following section in order to fill in
-# further dependencies manually.
-# find_package(<dependency> REQUIRED)
+find_package(gz-sim8 REQUIRED)
+find_package(RapidJSON REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+
+add_library(ArduPilotPlugin SHARED
+  plugins/ardupilot_plugin/src/ArduPilotPlugin.cc
+  plugins/ardupilot_plugin/src/SocketUDP.cc
+  plugins/ardupilot_plugin/src/Util.cc)
+target_include_directories(ArduPilotPlugin PRIVATE
+  plugins/ardupilot_plugin/include
+  ${RapidJSON_INCLUDE_DIRS})
+target_link_libraries(ArduPilotPlugin PRIVATE gz-sim8::gz-sim8)
+install(TARGETS ArduPilotPlugin DESTINATION lib/${PROJECT_NAME})
+
+add_library(depth_converter SHARED src/depth_converter.cpp)
+target_include_directories(depth_converter PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_link_libraries(depth_converter PUBLIC
+  rclcpp::rclcpp
+  ${sensor_msgs_TARGETS})
+
+add_executable(depth_converter_node src/depth_converter_main.cpp)
+target_link_libraries(depth_converter_node depth_converter)
+
+add_library(imu_converter SHARED src/imu_converter.cpp)
+target_include_directories(imu_converter PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_link_libraries(imu_converter PUBLIC
+  rclcpp::rclcpp
+  ${sensor_msgs_TARGETS})
+
+add_executable(imu_converter_node src/imu_converter_main.cpp)
+target_link_libraries(imu_converter_node imu_converter)
+
+install(TARGETS depth_converter imu_converter
+  LIBRARY DESTINATION lib
+  ARCHIVE DESTINATION lib
+  RUNTIME DESTINATION bin)
+install(TARGETS depth_converter_node imu_converter_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY include/ DESTINATION include)
 
 get_filename_component(ARDUSUPRI_DIR
   "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/Ardusupri" REALPATH)
@@ -40,27 +82,21 @@ if(BUILD_ARDUSUB_SITL)
     USES_TERMINAL)
 endif()
 
-configure_file(
-  launch/sitl.launch.xml.in
-  ${CMAKE_CURRENT_BINARY_DIR}/launch/sitl.launch.xml
-  @ONLY)
+install(PROGRAMS scripts/apriltag_sdf.py DESTINATION lib/${PROJECT_NAME})
 
 install(
-  DIRECTORY models worlds launch config params
+  DIRECTORY config launch models templates worlds
   DESTINATION share/${PROJECT_NAME}
-  PATTERN "*~" EXCLUDE
-  PATTERN "*.in" EXCLUDE)
-install(
-  FILES ${CMAKE_CURRENT_BINARY_DIR}/launch/sitl.launch.xml
-  DESTINATION share/${PROJECT_NAME}/launch)
+  PATTERN "*~" EXCLUDE)
+
+# sitl.launch.xml finds sim_vehicle.py through share/rov_sim/ardusupri
+install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink
+  \"${ARDUSUPRI_DIR}\"
+  \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/ardusupri\")")
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
-  # the following line skips the linter which checks for copyrights
-  # comment the line when a copyright and license is added to all source files
   set(ament_cmake_copyright_FOUND TRUE)
-  # the following line skips cpplint (only works in a git repo)
-  # comment the line when this package is in a git repo and when
-  # a copyright and license is added to all source files
   set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
 endif()

@@ -1,0 +1,36 @@
+<launch>
+  <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
+  <arg name="sitl_param_file" default="ardusupri.params" description="Extra ArduSub param file, resolved inside param_dir"/>
+  <arg name="instance" default="0" description="SITL instance: JSON port 9002 + 10 * instance, SITL UDP 5760 + 10 * instance, MAVProxy out 14550 + 10 * instance"/>
+  <arg name="sysid" default="$(eval '$(var instance) + 1')" description="MAVLink system ID, instance + 1 like --auto-sysid"/>
+  <arg name="sitl_dir" default="$(env HOME)/.ros/rov_sim/sitl_$(var instance)"
+       description="Working dir for eeprom.bin and logs, one per instance"/>
+  <arg name="location" default="33.810313,-118.393867,0,185"
+       description="SITL home lat,lon,alt,heading; alt must be 0 (sea level) or the simulated depth sensor reads nothing"/>
+  <arg name="use_mavproxy" default="false" description="Run MAVProxy; false: SITL sends straight to MAVROS on UDP 5760 + 10 * instance"/>
+  <arg name="use_map" default="false" description="Open the MAVProxy map, needs use_mavproxy"/>
+  <arg name="use_console" default="false" description="Open the MAVProxy console"/>
+
+  <let name="sim_vehicle" value="$(find-pkg-share rov_sim)/ardusupri/Tools/autotest/sim_vehicle.py"/>
+  <let name="mp" value="$(eval '\'$(var use_mavproxy)\' == \'true\'')"/>
+  <let name="no_mavproxy_flag" value="$(eval '\'\' if $(var mp) else \'--no-mavproxy\'')"/>
+  <let name="udp_flag" value="$(eval '\'\' if $(var mp) else \'--udp\'')"/>
+  <let name="map_flag" value="$(eval '\'--map\' if $(var mp) and \'$(var use_map)\' == \'true\' else \'\'')"/>
+  <let name="console_flag" value="$(eval '\'--console\' if $(var mp) and \'$(var use_console)\' == \'true\' else \'\'')"/>
+
+  <executable cmd="$(var sim_vehicle)
+      -v ArduSub
+      -f vectored
+      --model JSON
+      -N
+      -I $(var instance)
+      --sysid $(var sysid)
+      --use-dir $(var sitl_dir)
+      --custom-location=$(var location)
+      --add-param-file $(var param_dir)/$(var sitl_param_file)
+      $(var no_mavproxy_flag)
+      $(var udp_flag)
+      $(var map_flag)
+      $(var console_flag)"
+      output="screen"/>
+</launch>

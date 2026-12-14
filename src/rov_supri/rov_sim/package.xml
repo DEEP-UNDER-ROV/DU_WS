@@ -6,13 +6,21 @@
   <description>Gazebo and ArduSub SITL simulation for the ROV</description>
   <maintainer email="yayatnhtedu@gmail.com">takapad</maintainer>
   <license>TODO: License declaration</license>
+  <license>LGPL-3.0-only</license>
+  <license>BSD-2-Clause</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <exec_depend>ardupilot_gazebo</exec_depend>
-  <exec_depend>tf2_ros</exec_depend>
+  <build_depend>rapidjson-dev</build_depend>
+
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+
+  <exec_depend>ros_gz_sim</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
-  <exec_depend>topic_tools</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>teleop_twist_keyboard</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
