@@ -1,24 +1,28 @@
-vision_to_mavros_node:
+/**/slam_to_mavros:
   ros__parameters:
     input:
-      pose_topic: /orb_slam3/pose
-      velocity_topic: /orb_slam3/velocity   
-      velocity_in_camera_frame: false       # false = velocity is already in the SLAM map frame
-      velocity_timeout: 0.5                 # s, max stamp gap between pose and velocity
-
+      topic: /orb_slam3/pose
+      frame: camera_infra1_optical_frame   # frame whose pose ORB-SLAM3 publishes, looked up from base_link in tf
+    frame:
+      base: base_link
+      odom: odom
+    attitude:
+      topic: /mavros/imu/data              # FC attitude, sets roll, pitch and yaw when anchoring
     output:
-      rate: 30.0                            # Hz, 0 = publish every message
-
-    transform:
-      world_yaw: 0.0                        # rad
-      camera_to_body:
-        roll: 0.0                           # rad
-        pitch: 0.0                          # rad
-        yaw: 0.0                            # rad
-
-    covariance:
-      linear: 0.01
-      angular: 0.01
-
-    pose_jump:
-      threshold: 0.1                        # m
+      topic: /mavros/odometry/out
+      max_rate: 30.0                       # Hz, 0 = every message
+      covariance:
+        position: 0.01
+        orientation: 0.0025
+        velocity: 0.01
+    jump:
+      distance: 0.5                        # m between two SLAM poses, larger re-anchors odom
+      angle: 0.35                          # rad between two SLAM poses
+    origin:
+      enable: true
+      topic: /mavros/global_position/set_gp_origin
+      latitude: 33.810313
+      longitude: -118.393867
+      altitude: 0.0
+      repeat_count: 10
+      period: 1.0

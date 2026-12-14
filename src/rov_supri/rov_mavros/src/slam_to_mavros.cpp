@@ -1,293 +1,270 @@
 #include "rov_mavros/slam_to_mavros.hpp"
 
-VisionToMavros::VisionToMavros()
-    : Node("vision_to_mavros_node"),
-      latest_velocity_stamp(0, 0, RCL_ROS_TIME),
-      velocity_received(false),
-      last_publish_time(0, 0, RCL_ROS_TIME),
-      first_pose_received(false),
-      reset_counter(1),
-      linear_accel_cov(0.01),
-      angular_vel_cov(0.01),
-      pose_jump_threshold(0.1) {
-  this->navigationParameters();
-  this->precisionLandParameters();
+#include <tf2/exceptions.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <functional>
+
+namespace rov_mavros
+{
+
+namespace
+{
+
+Eigen::Isometry3d toIsometry(const geometry_msgs::msg::Pose & pose)
+{
+  Eigen::Isometry3d t = Eigen::Isometry3d::Identity();
+  t.translation() << pose.position.x, pose.position.y, pose.position.z;
+  t.linear() = Eigen::Quaterniond(
+    pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z)
+    .normalized().toRotationMatrix();
+  return t;
 }
 
-void VisionToMavros::navigationParameters(void) {
-  camera_pose_publisher =
-      this->create_publisher<geometry_msgs::msg::PoseStamped>("vision_pose",
-                                                              10);
-  body_path_publisher =
-      this->create_publisher<nav_msgs::msg::Path>("body_frame/path", 1);
-  vision_pose_cov_publisher =
-      this->create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
-          "/mavros/vision_pose/pose_cov", 10);
-  vision_speed_publisher =
-      this->create_publisher<geometry_msgs::msg::TwistWithCovarianceStamped>(
-          "/mavros/vision_speed/speed_twist_cov", 10);
-
-  pose_topic = this->declare_parameter<std::string>("input.pose_topic",
-                                                    "/orb_slam3/pose");
-  velocity_topic = this->declare_parameter<std::string>(
-      "input.velocity_topic", "/orb_slam3/velocity");
-  velocity_in_camera_frame =
-      this->declare_parameter<bool>("input.velocity_in_camera_frame", false);
-  velocity_timeout =
-      this->declare_parameter<double>("input.velocity_timeout", 0.5);
-
-  output_rate = this->declare_parameter<double>("output.rate", 30.0);
-
-  gamma_world =
-      this->declare_parameter<double>("transform.world_yaw", -1.5707963);
-  roll_cam =
-      this->declare_parameter<double>("transform.camera_to_body.roll", 0.0);
-  pitch_cam = this->declare_parameter<double>("transform.camera_to_body.pitch",
-                                              0.349066);
-  yaw_cam =
-      this->declare_parameter<double>("transform.camera_to_body.yaw", 0.0);
-
-  linear_accel_cov = this->declare_parameter<double>("covariance.linear", 0.01);
-  angular_vel_cov =
-      this->declare_parameter<double>("covariance.angular", 0.01);
-
-  pose_jump_threshold =
-      this->declare_parameter<double>("pose_jump.threshold", 0.1);
-
-  auto qos = rclcpp::QoS(rclcpp::SensorDataQoS());
-  pose_subscriber = this->create_subscription<geometry_msgs::msg::PoseStamped>(
-      pose_topic, qos,
-      std::bind(&VisionToMavros::poseCallback, this, std::placeholders::_1));
-
-  velocity_subscriber =
-      this->create_subscription<geometry_msgs::msg::TwistStamped>(
-          velocity_topic, qos,
-          std::bind(&VisionToMavros::velocityCallback, this,
-                    std::placeholders::_1));
-
-  RCLCPP_INFO(this->get_logger(), "input.pose_topic: %s", pose_topic.c_str());
-  RCLCPP_INFO(this->get_logger(), "input.velocity_topic: %s (%s frame)",
-              velocity_topic.c_str(),
-              velocity_in_camera_frame ? "camera" : "odom");
-  RCLCPP_INFO(this->get_logger(),
-              "output.rate: %.1f Hz (0 = every message)", output_rate);
-  RCLCPP_INFO(this->get_logger(), "transform.world_yaw: %.4f rad (%.1f deg)",
-              gamma_world, gamma_world * 180.0 / M_PI);
-  RCLCPP_INFO(this->get_logger(),
-              "transform.camera_to_body.roll: %.4f rad (%.1f deg)", roll_cam,
-              roll_cam * 180.0 / M_PI);
-  RCLCPP_INFO(this->get_logger(),
-              "transform.camera_to_body.pitch: %.4f rad (%.1f deg)", pitch_cam,
-              pitch_cam * 180.0 / M_PI);
-  RCLCPP_INFO(this->get_logger(),
-              "transform.camera_to_body.yaw: %.4f rad (%.1f deg)", yaw_cam,
-              yaw_cam * 180.0 / M_PI);
+Eigen::Isometry3d toIsometry(const geometry_msgs::msg::Transform & transform)
+{
+  Eigen::Isometry3d t = Eigen::Isometry3d::Identity();
+  t.translation() << transform.translation.x, transform.translation.y, transform.translation.z;
+  t.linear() = Eigen::Quaterniond(
+    transform.rotation.w, transform.rotation.x, transform.rotation.y, transform.rotation.z)
+    .normalized().toRotationMatrix();
+  return t;
 }
 
-void VisionToMavros::precisionLandParameters(void) {
-  this->declare_parameter<bool>("enable_precland", false);
-  this->get_parameter("enable_precland", enable_precland);
+Eigen::Vector3d rollPitchYaw(const Eigen::Matrix3d & r)
+{
+  const double roll = std::atan2(r(2, 1), r(2, 2));
+  const double pitch = std::asin(std::clamp(-r(2, 0), -1.0, 1.0));
+  const double yaw = std::atan2(r(1, 0), r(0, 0));
+  return Eigen::Vector3d(roll, pitch, yaw);
+}
 
-  RCLCPP_INFO(this->get_logger(), "Precision landing: %s",
-              enable_precland ? "enabled" : "disabled");
+bool isFinite(const geometry_msgs::msg::Pose & pose)
+{
+  return std::isfinite(pose.position.x) && std::isfinite(pose.position.y) &&
+         std::isfinite(pose.position.z) && std::isfinite(pose.orientation.x) &&
+         std::isfinite(pose.orientation.y) && std::isfinite(pose.orientation.z) &&
+         std::isfinite(pose.orientation.w);
+}
 
-  if (enable_precland) {
-    this->declare_parameter<std::string>("precland_target_frame_id",
-                                         "/landing_target");
-    this->get_parameter("precland_target_frame_id", precland_target_frame_id);
-    this->declare_parameter<std::string>("precland_camera_frame_id",
-                                         "/camera_fisheye2_optical_frame");
-    this->get_parameter("precland_camera_frame_id", precland_camera_frame_id);
+}  // namespace
 
-    RCLCPP_INFO(this->get_logger(), "precland_target_frame_id: %s",
-                precland_target_frame_id.c_str());
-    RCLCPP_INFO(this->get_logger(), "precland_camera_frame_id: %s",
-                precland_camera_frame_id.c_str());
+SlamToMavros::SlamToMavros(const rclcpp::NodeOptions & options)
+: Node("slam_to_mavros", options)
+{
+  loadParameters();
 
-    precland_msg_publisher =
-        this->create_publisher<mavros_msgs::msg::LandingTarget>("landing_raw",
-                                                                10);
+  tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
+  tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+
+  odom_pub_ = create_publisher<nav_msgs::msg::Odometry>(output_topic_, 10);
+  pose_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(
+    input_topic_, rclcpp::SensorDataQoS(),
+    std::bind(&SlamToMavros::poseCallback, this, std::placeholders::_1));
+  attitude_sub_ = create_subscription<sensor_msgs::msg::Imu>(
+    attitude_topic_, rclcpp::SensorDataQoS(),
+    std::bind(&SlamToMavros::attitudeCallback, this, std::placeholders::_1));
+
+  if (origin_enable_) {
+    origin_pub_ = create_publisher<geographic_msgs::msg::GeoPointStamped>(origin_topic_, 10);
+  }
+
+  RCLCPP_INFO(
+    get_logger(), "%s (pose of %s) -> %s as %s in %s, attitude from %s",
+    input_topic_.c_str(), sensor_frame_.c_str(), output_topic_.c_str(), base_frame_.c_str(),
+    odom_frame_.c_str(), attitude_topic_.c_str());
+}
+
+void SlamToMavros::loadParameters()
+{
+  input_topic_ = declare_parameter<std::string>("input.topic", "/orb_slam3/pose");
+  sensor_frame_ = declare_parameter<std::string>("input.frame", "camera_link");
+  base_frame_ = declare_parameter<std::string>("frame.base", "base_link");
+  odom_frame_ = declare_parameter<std::string>("frame.odom", "odom");
+  attitude_topic_ = declare_parameter<std::string>("attitude.topic", "/mavros/imu/data");
+
+  output_topic_ = declare_parameter<std::string>("output.topic", "/mavros/odometry/out");
+  max_rate_ = declare_parameter<double>("output.max_rate", 30.0);
+  position_variance_ = declare_parameter<double>("output.covariance.position", 0.01);
+  orientation_variance_ = declare_parameter<double>("output.covariance.orientation", 0.0025);
+  velocity_variance_ = declare_parameter<double>("output.covariance.velocity", 0.01);
+
+  jump_distance_ = declare_parameter<double>("jump.distance", 0.5);
+  jump_angle_ = declare_parameter<double>("jump.angle", 0.35);
+
+  origin_enable_ = declare_parameter<bool>("origin.enable", true);
+  origin_topic_ = declare_parameter<std::string>(
+    "origin.topic", "/mavros/global_position/set_gp_origin");
+  origin_latitude_ = declare_parameter<double>("origin.latitude", 33.810313);
+  origin_longitude_ = declare_parameter<double>("origin.longitude", -118.393867);
+  origin_altitude_ = declare_parameter<double>("origin.altitude", 0.0);
+  origin_repeat_count_ = declare_parameter<int>("origin.repeat_count", 10);
+  origin_period_ = declare_parameter<double>("origin.period", 1.0);
+}
+
+void SlamToMavros::attitudeCallback(const sensor_msgs::msg::Imu::ConstSharedPtr msg)
+{
+  const auto & o = msg->orientation;
+  if (o.w == 0.0 && o.x == 0.0 && o.y == 0.0 && o.z == 0.0) {
+    return;
+  }
+  fc_attitude_ = Eigen::Quaterniond(o.w, o.x, o.y, o.z).normalized();
+}
+
+bool SlamToMavros::lookupBaseToSensor()
+{
+  if (base_to_sensor_) {
+    return true;
+  }
+  try {
+    const auto tf = tf_buffer_->lookupTransform(base_frame_, sensor_frame_, tf2::TimePointZero);
+    base_to_sensor_ = toIsometry(tf.transform);
+    RCLCPP_INFO(get_logger(), "found %s -> %s", base_frame_.c_str(), sensor_frame_.c_str());
+    return true;
+  } catch (const tf2::TransformException & ex) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "waiting for tf: %s", ex.what());
+    return false;
   }
 }
 
-std::array<double, 36> VisionToMavros::calculatePoseCovariance(
-    int confidence_level) {
-  confidence_level = std::max(0, std::min(3, confidence_level));
-  double cov_pose = linear_accel_cov * std::pow(10.0, 3 - confidence_level);
-  double cov_orientation =
-      angular_vel_cov * std::pow(10.0, 1 - confidence_level);
+// odom_base is set to the given position with the flight controller's attitude,
+// so the first pose and every pose after a SLAM jump continue where the FC already is
+void SlamToMavros::anchor(const Eigen::Isometry3d & world_base, const Eigen::Vector3d & odom_position)
+{
+  Eigen::Isometry3d odom_base = Eigen::Isometry3d::Identity();
+  odom_base.translation() = odom_position;
+  odom_base.linear() = fc_attitude_->toRotationMatrix();
+  odom_from_world_ = odom_base * world_base.inverse();
+  ++anchor_count_;
 
-  std::array<double, 36> covariance = {};
-  covariance[0] = cov_pose;
-  covariance[7] = cov_pose;
-  covariance[14] = cov_pose;
-  covariance[21] = cov_orientation;
-  covariance[28] = cov_orientation;
-  covariance[35] = cov_orientation;
-  return covariance;
+  // the FC is connected once its attitude arrives, so the origin is sent from the first anchor on
+  if (origin_enable_ && !origin_timer_) {
+    origin_timer_ = create_wall_timer(
+      std::chrono::duration<double>(origin_period_),
+      std::bind(&SlamToMavros::originTimerCallback, this));
+  }
+
+  const Eigen::Vector3d rpy = rollPitchYaw(odom_base.linear()) * 180.0 / M_PI;
+  RCLCPP_INFO(
+    get_logger(), "anchored %s (#%d) at (%.2f, %.2f, %.2f) rpy (%.1f, %.1f, %.1f) deg",
+    odom_frame_.c_str(), anchor_count_, odom_position.x(), odom_position.y(), odom_position.z(),
+    rpy.x(), rpy.y(), rpy.z());
 }
 
-std::array<double, 36> VisionToMavros::calculateTwistCovariance(
-    int confidence_level) {
-  confidence_level = std::max(0, std::min(3, confidence_level));
-  double cov_vel = linear_accel_cov * std::pow(10.0, 3 - confidence_level);
-
-  std::array<double, 36> covariance = {};
-  covariance[0] = cov_vel;
-  covariance[7] = cov_vel;
-  covariance[14] = cov_vel;
-  covariance[21] = 1e6;
-  covariance[28] = 1e6;
-  covariance[35] = 1e6;
-  return covariance;
+bool SlamToMavros::isJump(const Eigen::Isometry3d & world_base, double & distance, double & angle) const
+{
+  distance = (world_base.translation() - last_world_base_.translation()).norm();
+  angle = Eigen::AngleAxisd(last_world_base_.linear().transpose() * world_base.linear()).angle();
+  return distance > jump_distance_ || angle > jump_angle_;
 }
 
-void VisionToMavros::detectPoseJump(const tf2::Vector3 &current_pos) {
-  if (!first_pose_received) {
-    prev_position_body = current_pos;
-    first_pose_received = true;
+void SlamToMavros::poseCallback(const geometry_msgs::msg::PoseStamped::ConstSharedPtr msg)
+{
+  if (!isFinite(msg->pose)) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "NaN in SLAM pose, tracking lost");
+    return;
+  }
+  if (!lookupBaseToSensor()) {
+    return;
+  }
+  if (!fc_attitude_) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 2000, "waiting for attitude on %s", attitude_topic_.c_str());
     return;
   }
 
-  tf2::Vector3 delta = current_pos - prev_position_body;
-  double displacement = delta.length();
-
-  if (displacement > pose_jump_threshold) {
-    RCLCPP_WARN(this->get_logger(), "Pose jump detected! Displacement: %.3f m",
-                displacement);
-    reset_counter++;
-    if (reset_counter == 0) reset_counter = 1;
-    RCLCPP_INFO(this->get_logger(), "Reset counter: %d", reset_counter);
-  }
-
-  prev_position_body = current_pos;
-}
-
-void VisionToMavros::velocityCallback(
-    const geometry_msgs::msg::TwistStamped::SharedPtr msg) {
-  // Only the linear part is used; angular velocity is not needed by MAVROS
-  latest_velocity.setValue(msg->twist.linear.x, msg->twist.linear.y,
-                           msg->twist.linear.z);
-  latest_velocity_stamp = rclcpp::Time(msg->header.stamp, RCL_ROS_TIME);
-  velocity_received = true;
-}
-
-void VisionToMavros::poseCallback(
-    const geometry_msgs::msg::PoseStamped::SharedPtr msg) {
   const rclcpp::Time stamp(msg->header.stamp, RCL_ROS_TIME);
+  const Eigen::Isometry3d world_sensor = toIsometry(msg->pose);
+  const Eigen::Isometry3d world_base = world_sensor * base_to_sensor_->inverse();
 
-  // Rate limit on message stamps. A stamp going backwards (e.g. SLAM reset or
-  // sim restart) is let through.
-  if (output_rate > 0.0 && last_publish_time.nanoseconds() != 0) {
-    double dt = (stamp - last_publish_time).seconds();
-    if (dt >= 0.0 && dt < 1.0 / output_rate) return;
-  }
-
-  // Pose from the SLAM node, in its map frame
-  tf2::fromMsg(msg->pose.position, position_orig);
-  tf2::fromMsg(msg->pose.orientation, quat_cam);
-
-  position_body.setX(cos(gamma_world) * position_orig.getX() +
-                     sin(gamma_world) * position_orig.getY());
-  position_body.setY(-sin(gamma_world) * position_orig.getX() +
-                     cos(gamma_world) * position_orig.getY());
-  position_body.setZ(position_orig.getZ());
-
-  quat_cam_to_body.setRPY(roll_cam, pitch_cam, yaw_cam);
-  quat_rot_z.setRPY(0, 0, -gamma_world);
-  quat_body = quat_rot_z * quat_cam * quat_cam_to_body;
-  quat_body.normalize();
-
-  if (std::isnan(position_body.getX()) || std::isnan(position_body.getY()) ||
-      std::isnan(position_body.getZ()) || std::isnan(quat_body.getX()) ||
-      std::isnan(quat_body.getY()) || std::isnan(quat_body.getZ()) ||
-      std::isnan(quat_body.getW())) {
-    RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-                         "NaN in pose - SLAM tracking lost. Dropping frame.");
-    return;
-  }
-
-  last_publish_time = stamp;
-  detectPoseJump(position_body);
-
-  msg_body_pose.header.stamp = msg->header.stamp;
-  msg_body_pose.header.frame_id = msg->header.frame_id;
-  msg_body_pose.pose.position.x = position_body.getX();
-  msg_body_pose.pose.position.y = position_body.getY();
-  msg_body_pose.pose.position.z = position_body.getZ();
-  msg_body_pose.pose.orientation.x = quat_body.getX();
-  msg_body_pose.pose.orientation.y = quat_body.getY();
-  msg_body_pose.pose.orientation.z = quat_body.getZ();
-  msg_body_pose.pose.orientation.w = quat_body.getW();
-  camera_pose_publisher->publish(msg_body_pose);
-
-  geometry_msgs::msg::PoseWithCovarianceStamped pose_cov_msg;
-  pose_cov_msg.header = msg_body_pose.header;
-  pose_cov_msg.pose.pose = msg_body_pose.pose;
-  // PoseStamped carries no covariance, so always use the fallback
-  pose_cov_msg.pose.covariance = calculatePoseCovariance(3);
-  vision_pose_cov_publisher->publish(pose_cov_msg);
-
-  // Velocity from the separate SLAM velocity topic. Skipped if none has
-  // arrived yet or the latest one is too far from this pose in time.
-  bool velocity_fresh =
-      velocity_received &&
-      std::abs((stamp - latest_velocity_stamp).seconds()) <= velocity_timeout;
-  if (!velocity_fresh) {
-    RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
-                         "No fresh velocity on '%s' - publishing pose only.",
-                         velocity_topic.c_str());
+  if (!odom_from_world_) {
+    anchor(world_base, Eigen::Vector3d::Zero());
   } else {
-    tf2::Vector3 velocity_odom =
-        velocity_in_camera_frame ? tf2::quatRotate(quat_cam, latest_velocity)
-                                 : latest_velocity;
-
-    // Same world yaw as the position
-    tf2::Vector3 velocity_world;
-    velocity_world.setX(cos(gamma_world) * velocity_odom.getX() +
-                        sin(gamma_world) * velocity_odom.getY());
-    velocity_world.setY(-sin(gamma_world) * velocity_odom.getX() +
-                        cos(gamma_world) * velocity_odom.getY());
-    velocity_world.setZ(velocity_odom.getZ());
-
-    if (std::isnan(velocity_world.getX()) ||
-        std::isnan(velocity_world.getY()) ||
-        std::isnan(velocity_world.getZ())) {
-      RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-                           "NaN in velocity - dropping velocity.");
-    } else {
-      geometry_msgs::msg::TwistWithCovarianceStamped speed_msg;
-      speed_msg.header = msg_body_pose.header;
-      speed_msg.twist.twist.linear.x = velocity_world.getX();
-      speed_msg.twist.twist.linear.y = velocity_world.getY();
-      speed_msg.twist.twist.linear.z = velocity_world.getZ();
-      speed_msg.twist.twist.angular.x = 0.0;
-      speed_msg.twist.twist.angular.y = 0.0;
-      speed_msg.twist.twist.angular.z = 0.0;
-
-      // The velocity topic carries no covariance, so always use the fallback
-      speed_msg.twist.covariance = calculateTwistCovariance(3);
-      vision_speed_publisher->publish(speed_msg);
+    double distance = 0.0;
+    double angle = 0.0;
+    if (isJump(world_base, distance, angle)) {
+      RCLCPP_WARN(
+        get_logger(), "SLAM jumped %.2f m, %.1f deg: re-anchoring", distance, angle * 180.0 / M_PI);
+      anchor(world_base, last_odom_base_.translation());
+      has_last_ = false;
     }
   }
 
-  body_path.header = msg_body_pose.header;
-  body_path.poses.push_back(msg_body_pose);
-  body_path_publisher->publish(body_path);
+  const Eigen::Isometry3d odom_base = *odom_from_world_ * world_base;
 
-  tf2::Matrix3x3 m(quat_body);
-  double roll, pitch, yaw;
-  m.getRPY(roll, pitch, yaw);
-  RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-                       "Pos:[%.2f,%.2f,%.2f] RPY:[%.1f,%.1f,%.1f] Reset:%d",
-                       position_body.getX(), position_body.getY(),
-                       position_body.getZ(), roll * 180.0 / M_PI,
-                       pitch * 180.0 / M_PI, yaw * 180.0 / M_PI, reset_counter);
+  Eigen::Vector3d velocity_body = Eigen::Vector3d::Zero();
+  if (has_last_) {
+    const double dt = (stamp - last_stamp_).seconds();
+    if (dt <= 0.0) {
+      return;
+    }
+    const Eigen::Vector3d velocity_odom =
+      (odom_base.translation() - last_odom_base_.translation()) / dt;
+    velocity_body = odom_base.linear().transpose() * velocity_odom;
+  }
+  last_world_base_ = world_base;
+  last_odom_base_ = odom_base;
+  last_stamp_ = stamp;
+  has_last_ = true;
+
+  if (max_rate_ > 0.0 && last_publish_.nanoseconds() != 0 &&
+    (stamp - last_publish_).seconds() < 1.0 / max_rate_)
+  {
+    return;
+  }
+  last_publish_ = stamp;
+
+  nav_msgs::msg::Odometry out;
+  out.header.stamp = msg->header.stamp;
+  out.header.frame_id = odom_frame_;
+  out.child_frame_id = base_frame_;
+
+  const Eigen::Quaterniond q(odom_base.linear());
+  out.pose.pose.position.x = odom_base.translation().x();
+  out.pose.pose.position.y = odom_base.translation().y();
+  out.pose.pose.position.z = odom_base.translation().z();
+  out.pose.pose.orientation.w = q.w();
+  out.pose.pose.orientation.x = q.x();
+  out.pose.pose.orientation.y = q.y();
+  out.pose.pose.orientation.z = q.z();
+
+  out.twist.twist.linear.x = velocity_body.x();
+  out.twist.twist.linear.y = velocity_body.y();
+  out.twist.twist.linear.z = velocity_body.z();
+
+  for (int i = 0; i < 3; ++i) {
+    out.pose.covariance[i * 7] = position_variance_;
+    out.pose.covariance[21 + i * 7] = orientation_variance_;
+    out.twist.covariance[i * 7] = velocity_variance_;
+    out.twist.covariance[21 + i * 7] = velocity_variance_;
+  }
+  odom_pub_->publish(out);
+
+  const Eigen::Vector3d rpy = rollPitchYaw(odom_base.linear()) * 180.0 / M_PI;
+  const Eigen::Vector3d fc_rpy = rollPitchYaw(fc_attitude_->toRotationMatrix()) * 180.0 / M_PI;
+  RCLCPP_INFO_THROTTLE(
+    get_logger(), *get_clock(), 1000,
+    "pos (%.2f, %.2f, %.2f) rpy (%.1f, %.1f, %.1f) fc rpy (%.1f, %.1f, %.1f)",
+    odom_base.translation().x(), odom_base.translation().y(), odom_base.translation().z(),
+    rpy.x(), rpy.y(), rpy.z(), fc_rpy.x(), fc_rpy.y(), fc_rpy.z());
 }
 
-int main(int argc, char **argv) {
-  rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<VisionToMavros>());
-  rclcpp::shutdown();
-  return 0;
+void SlamToMavros::originTimerCallback()
+{
+  geographic_msgs::msg::GeoPointStamped origin;
+  origin.header.stamp = now();
+  origin.position.latitude = origin_latitude_;
+  origin.position.longitude = origin_longitude_;
+  origin.position.altitude = origin_altitude_;
+  origin_pub_->publish(origin);
+
+  if (++origin_sent_ >= origin_repeat_count_) {
+    origin_timer_->cancel();
+    RCLCPP_INFO(
+      get_logger(), "EKF origin sent %d times on %s", origin_sent_, origin_pub_->get_topic_name());
+  }
 }
+
+}  // namespace rov_mavros
