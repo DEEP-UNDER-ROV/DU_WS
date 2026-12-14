@@ -1,22 +1,38 @@
-# SITL rangefinder
-RNGFND1_TYPE 100        # Type = SITL
-RNGFND1_FUNCTION 0      # Function = LINEAR
-RNGFND1_MIN_CM 20       # Min distance is 0.5m
-RNGFND1_MAX_CM 5000     # Max distance is 50m
-RNGFND1_ORIENT 25       # Down
-RNGFND1_POS_X -0.18     # From models/bluerov2_ping/model.sdf
-RNGFND1_POS_Y 0.0
-RNGFND1_POS_Z -0.095
 FRAME_CONFIG 7.0
-MOT_1_DIRECTION	1
-MOT_2_DIRECTION	1
-MOT_3_DIRECTION	1
-MOT_4_DIRECTION	1
-MOT_5_DIRECTION	1
-MOT_6_DIRECTION	1
-# Terrain failsafe kicks in if the rangefinder fails, set action to 1 (hold) instead of 0 (disarm)
-FS_TERRAIN_ENAB	1
-RNGFND1_TYPE    100
-RNGFND1_ORIENT  25
-RNGFND1_MIN_CM  30
-RNGFND1_MAX_CM  3000
+MOT_1_DIRECTION 1
+MOT_2_DIRECTION 1
+MOT_3_DIRECTION 1
+MOT_4_DIRECTION 1
+MOT_5_DIRECTION 1
+MOT_6_DIRECTION 1
+
+# SITL rangefinder, matches the rangefinder sensor in templates/udin_rov.sdf.xacro
+RNGFND1_TYPE 100
+RNGFND1_FUNCTION 0
+RNGFND1_MIN_CM 30
+RNGFND1_MAX_CM 3000
+RNGFND1_ORIENT 25
+RNGFND1_POS_X 0.0
+RNGFND1_POS_Y 0.0
+RNGFND1_POS_Z 0.05
+
+# hold instead of disarm when the rangefinder drops out
+FS_TERRAIN_ENAB 1
+
+# simulated depth sensor noise close to a Bar30; the SITL default 0.2 is air baro noise in metres
+SIM_BARO_RND 0.01
+
+# depth loop for the Udin, sub.parm is tuned for a BlueROV2
+PSC_ACCZ_P 1.0
+PSC_ACCZ_I 2.0
+
+# GPS on; set explicitly so switching back from ardusupri_extnav.params works with the saved eeprom
+GPS_TYPE 1
+SIM_GPS_DISABLE 0
+COMPASS_USE 1
+VISO_TYPE 0
+EK3_SRC1_POSXY 3
+EK3_SRC1_VELXY 3
+EK3_SRC1_POSZ 1
+EK3_SRC1_VELZ 0
+EK3_SRC1_YAW 1

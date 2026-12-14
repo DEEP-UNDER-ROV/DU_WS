@@ -1,0 +1,10 @@
+# One section per vehicle, keyed by the spawn node name: spawn_<name>
+# Pose in the world frame, metres and radians.
+/**/spawn_udin_rov:
+  ros__parameters:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    R: 0.0
+    P: 0.0
+    Y: 0.0

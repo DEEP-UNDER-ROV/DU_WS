@@ -1,0 +1,23 @@
+/**/depth_converter:
+  ros__parameters:
+    input:
+      topic: camera/depth/image_float
+    output:
+      topic: camera/depth/image_rect_raw
+    depth:
+      scale: 1000.0
+      min_range: 0.52
+      max_range: 20.0
+    noise:
+      enable: true
+      subpixel: 0.08
+      baseline: 0.095
+      focal_px: 446.8
+      seed: -1
+    holes:
+      enable: true
+      texture_topic: camera/infra1/image_rect_raw
+      window: 11
+      min_stddev: 1.0
+      max_dt: 0.02
+    lazy: true
