@@ -128,7 +128,10 @@ def build_gz_env(
         [str(out_dir.resolve()), str((rov_sim_share / "models").resolve())],
     )
 
-    plugin_paths: list[str] = [str((rov_sim_prefix / "lib").resolve())]
+    plugin_paths: list[str] = [
+        str((rov_sim_prefix / "lib" / "rov_sim").resolve()),
+        str((rov_sim_prefix / "lib").resolve()),
+    ]
     if ardu_gazebo_prefix is not None:
         plugin_paths.append(
             str((ardu_gazebo_prefix / "lib" / "ardupilot_gazebo").resolve())

@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<sdf xmlns:xacro="http://ros.org/wiki/xacro" version="1.9">
+
+  <xacro:macro name="t200_thruster" params="id pose prop_pose prop axis thrust_coefficient">
+    <link name="thruster${id}">
+      <pose>${pose}</pose>
+      <visual name="thruster_prop_visual">
+        <pose>${prop_pose}</pose>
+        <geometry>
+          <mesh>
+            <uri>model://udin_rov/meshes/t200_${prop}_prop.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+      <inertial>
+        <mass>0.002</mass>
+        <inertia>
+          <ixx>0.001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.001</iyy>
+          <iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+    </link>
+
+    <joint name="thruster${id}_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>thruster${id}</child>
+      <axis>
+        <xyz>${axis}</xyz>
+      </axis>
+    </joint>
+
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <joint_name>thruster${id}_joint</joint_name>
+      <thrust_coefficient>${thrust_coefficient}</thrust_coefficient>
+      <fluid_density>998.0</fluid_density>
+      <propeller_diameter>0.1</propeller_diameter>
+      <velocity_control>true</velocity_control>
+      <use_angvel_cmd>False</use_angvel_cmd>
+    </plugin>
+  </xacro:macro>
+
+  <!-- goes inside the ArduPilotPlugin element, servo channel = id - 1 -->
+  <xacro:macro name="t200_control" params="id model_name">
+    <control channel="${id - 1}">
+      <jointName>thruster${id}_joint</jointName>
+      <servo_min>1100</servo_min>
+      <servo_max>1900</servo_max>
+      <type>COMMAND</type>
+      <cmd_topic>/model/${model_name}/joint/thruster${id}_joint/cmd_thrust</cmd_topic>
+      <offset>-0.5</offset>
+      <multiplier>100</multiplier>
+    </control>
+  </xacro:macro>
+
+</sdf>

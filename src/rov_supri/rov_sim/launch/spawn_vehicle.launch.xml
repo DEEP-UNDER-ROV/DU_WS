@@ -1,0 +1,24 @@
+<launch>
+  <arg name="world" default="shipwreck" description="Name of the running world"/>
+  <arg name="name" default="udin_rov" description="Gazebo model name, unique per vehicle"/>
+  <arg name="namespace" default="" description="Prefix for gz topics and frame ids, empty for a single ROV"/>
+  <arg name="instance" default="0" description="SITL instance, sets the JSON port 9002 + 10 * instance"/>
+  <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link"/>
+  <arg name="camera_depth" default="false" description="Simulate the D455 depth stream; the real ROV runs with depth off"/>
+  <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
+  <arg name="sensor_noise" default="true" description="IMU noise of the D455, false for ideal data"/>
+  <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
+  <arg name="spawn_file" default="spawn_vehicle.yaml" description="Spawn pose file, section /**/spawn_{name}"/>
+  <arg name="template_file" default="$(find-pkg-share rov_sim)/templates/udin_rov.sdf.xacro"/>
+
+  <let name="fdm_port" value="$(eval '9002 + 10 * $(var instance)')"/>
+  <let name="vehicle_sdf"
+       value="$(command 'xacro $(var template_file) name:=$(var name) namespace:=$(var namespace) fdm_port:=$(var fdm_port) camera_pose:=$(var camera_pose) camera_depth:=$(var camera_depth) camera_color:=$(var camera_color) sensor_noise:=$(var sensor_noise)')"/>
+
+  <node pkg="ros_gz_sim" exec="create" name="spawn_$(var name)" output="screen">
+    <param from="$(var param_dir)/$(var spawn_file)"/>
+    <param name="world" value="$(var world)"/>
+    <param name="name" value="$(var name)"/>
+    <param name="string" value="$(var vehicle_sdf)" type="str"/>
+  </node>
+</launch>

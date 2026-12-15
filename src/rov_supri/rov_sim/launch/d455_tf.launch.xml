@@ -1,23 +1,49 @@
 <launch>
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0.22 --y 0 --z 0 --roll 0 --pitch 0 --yaw 0 --frame-id base_link --child-frame-id camera_link"/>
+  <arg name="frame_prefix" default="" description="Prefix for every frame id, e.g. rov_1/"/>
+  <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link"/>
 
-  <!-- depth + color + infra1 (colocated in sim, offset to the left imager) -->
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0 --y 0.0475 --z 0 --roll 0 --pitch 0 --yaw 0 --frame-id camera_link --child-frame-id camera_depth_frame"/>
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0 --y 0 --z 0 --roll -1.5708 --pitch 0 --yaw -1.5708 --frame-id camera_depth_frame --child-frame-id camera_depth_optical_frame"/>
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0 --y 0 --z 0 --roll -1.5708 --pitch 0 --yaw -1.5708 --frame-id camera_depth_frame --child-frame-id camera_color_optical_frame"/>
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0 --y 0 --z 0 --roll -1.5708 --pitch 0 --yaw -1.5708 --frame-id camera_depth_frame --child-frame-id camera_infra1_optical_frame"/>
+  <let name="p" value="$(var frame_prefix)"/>
+  <let name="x" value="$(eval '\'$(var camera_pose)\'.split(\',\')[0]')"/>
+  <let name="y" value="$(eval '\'$(var camera_pose)\'.split(\',\')[1]')"/>
+  <let name="z" value="$(eval '\'$(var camera_pose)\'.split(\',\')[2]')"/>
+  <let name="roll" value="$(eval '\'$(var camera_pose)\'.split(\',\')[3]')"/>
+  <let name="pitch" value="$(eval '\'$(var camera_pose)\'.split(\',\')[4]')"/>
+  <let name="yaw" value="$(eval '\'$(var camera_pose)\'.split(\',\')[5]')"/>
 
-  <!-- infra2 (right imager, 95 mm baseline) -->
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0 --y -0.0475 --z 0 --roll 0 --pitch 0 --yaw 0 --frame-id camera_link --child-frame-id camera_infra2_frame"/>
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0 --y 0 --z 0 --roll -1.5708 --pitch 0 --yaw -1.5708 --frame-id camera_infra2_frame --child-frame-id camera_infra2_optical_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="base_to_camera_tf"
+        args="--x $(var x) --y $(var y) --z $(var z) --roll $(var roll) --pitch $(var pitch) --yaw $(var yaw) --frame-id $(var p)base_link --child-frame-id $(var p)camera_link"/>
 
-  <node pkg="tf2_ros" exec="static_transform_publisher"
-        args="--x 0 --y 0 --z 0 --roll 0 --pitch 0 --yaw 0 --frame-id camera_link --child-frame-id camera_imu_optical_frame"/>
+  <!-- realsense-ros D455 layout: camera_link on infra1 -->
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_depth_tf"
+        args="--x 0 --y 0 --z 0 --frame-id $(var p)camera_link --child-frame-id $(var p)camera_depth_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_depth_optical_tf"
+        args="--x 0 --y 0 --z 0 --roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id $(var p)camera_depth_frame --child-frame-id $(var p)camera_depth_optical_frame"/>
+
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_infra1_tf"
+        args="--x 0 --y 0 --z 0 --frame-id $(var p)camera_link --child-frame-id $(var p)camera_infra1_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_infra1_optical_tf"
+        args="--x 0 --y 0 --z 0 --roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id $(var p)camera_infra1_frame --child-frame-id $(var p)camera_infra1_optical_frame"/>
+
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_infra2_tf"
+        args="--x 0 --y -0.095 --z 0 --frame-id $(var p)camera_link --child-frame-id $(var p)camera_infra2_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_infra2_optical_tf"
+        args="--x 0 --y 0 --z 0 --roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id $(var p)camera_infra2_frame --child-frame-id $(var p)camera_infra2_optical_frame"/>
+
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_color_tf"
+        args="--x 0 --y -0.059 --z 0 --frame-id $(var p)camera_link --child-frame-id $(var p)camera_color_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_color_optical_tf"
+        args="--x 0 --y 0 --z 0 --roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id $(var p)camera_color_frame --child-frame-id $(var p)camera_color_optical_frame"/>
+
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_gyro_tf"
+        args="--x -0.01602 --y -0.03022 --z 0.0074 --frame-id $(var p)camera_link --child-frame-id $(var p)camera_gyro_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_gyro_optical_tf"
+        args="--x 0 --y 0 --z 0 --roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id $(var p)camera_gyro_frame --child-frame-id $(var p)camera_gyro_optical_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_accel_tf"
+        args="--x -0.01602 --y -0.03022 --z 0.0074 --frame-id $(var p)camera_link --child-frame-id $(var p)camera_accel_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_accel_optical_tf"
+        args="--x 0 --y 0 --z 0 --roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id $(var p)camera_accel_frame --child-frame-id $(var p)camera_accel_optical_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_imu_tf"
+        args="--x 0 --y 0 --z 0 --frame-id $(var p)camera_gyro_frame --child-frame-id $(var p)camera_imu_frame"/>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_imu_optical_tf"
+        args="--x 0 --y 0 --z 0 --roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id $(var p)camera_imu_frame --child-frame-id $(var p)camera_imu_optical_frame"/>
 </launch>

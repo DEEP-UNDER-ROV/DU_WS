@@ -1,0 +1,63 @@
+# Relative names: the bridge runs in the vehicle namespace with expand_gz_topic_names,
+# so both sides get the namespace prefix (none for a single ROV).
+# Images are lazy, so a camera only renders while something in ROS reads it.
+# Depth and color only exist when the template enables them; their entries stay idle otherwise.
+- ros_topic_name: camera/infra1/image_rect_raw
+  gz_topic_name: camera/infra1/image_rect_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: camera/infra1/camera_info
+  gz_topic_name: camera/infra1/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+- ros_topic_name: camera/infra2/image_rect_raw
+  gz_topic_name: camera/infra2/image_rect_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: camera/infra2/camera_info
+  gz_topic_name: camera/infra2/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+- ros_topic_name: camera/color/image_raw
+  gz_topic_name: camera/color/image_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: camera/color/camera_info
+  gz_topic_name: camera/color/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+# float metres from gazebo, depth_converter turns it into 16UC1 millimetres like the real camera
+- ros_topic_name: camera/depth/image_float
+  gz_topic_name: camera/depth/image_rect_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: camera/depth/camera_info
+  gz_topic_name: camera/depth/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+# raw IMU, imu_converter adds covariance and publishes camera/imu like realsense unite_imu
+- ros_topic_name: camera/imu_raw
+  gz_topic_name: camera/imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS

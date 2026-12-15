@@ -1,0 +1,11 @@
+# Gazebo D455: infra2 is 95 mm from infra1, no rotation
+right_camera_info_publisher:
+  ros__parameters:
+    baseline: 0.095
+    bf: 42.447813
+    extrinsic: [
+      1.0, 0.0, 0.0, 0.095,
+      0.0, 1.0, 0.0, 0.0,
+      0.0, 0.0, 1.0, 0.0,
+      0.0, 0.0, 0.0, 1.0
+    ]

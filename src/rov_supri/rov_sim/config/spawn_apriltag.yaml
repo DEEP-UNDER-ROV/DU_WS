@@ -1,0 +1,10 @@
+# Pose of the tag in the world frame, metres and radians.
+# The tag faces its +x, so Y 3.14159 turns it toward a ROV spawned at the origin facing +x.
+/**/spawn_apriltag:
+  ros__parameters:
+    x: 2.0
+    y: 0.0
+    z: -1.0
+    R: 0.0
+    P: 0.0
+    Y: 3.14159

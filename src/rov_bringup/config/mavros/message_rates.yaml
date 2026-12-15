@@ -1,0 +1,10 @@
+/**/message_rates:
+  ros__parameters:
+    stream:
+      # RAW_IMU -> mavros/imu/data_raw, ATTITUDE -> mavros/imu/data, LOCAL_POSITION_NED -> mavros/local_position
+      message_ids: [27, 30, 32]
+      rates: [100.0, 50.0, 30.0]          # Hz
+      max_attempts: 5
+    mavros:
+      state_topic: /mavros/state
+      message_interval_service: /mavros/set_message_interval

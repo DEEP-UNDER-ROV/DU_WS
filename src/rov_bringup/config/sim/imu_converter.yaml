@@ -1,0 +1,10 @@
+/**/imu_converter:
+  ros__parameters:
+    input:
+      topic: camera/imu_raw
+    output:
+      topic: camera/imu
+    covariance:
+      linear_accel: 0.01
+      angular_velocity: 0.01
+    lazy: true
