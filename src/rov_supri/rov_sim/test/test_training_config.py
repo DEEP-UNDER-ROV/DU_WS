@@ -29,6 +29,7 @@ def test_level_and_scale_defaults():
     assert c1.far_clip == 25.0
     assert c1.par_time_s == 120.0 and c1.max_time_s == 240.0
     assert c1.tether_segments == []
+    assert c1.terrain == "contour" and c1.terrain_intensity == "gentle"
 
     c2 = resolve_training_config(level=2, scale="mini")
     assert (c2.visibility, c2.current_speed) == ("murky", 0.20)
@@ -86,13 +87,20 @@ def test_visibility_presets_expose_fog_coefficients():
 
 def test_launch_string_overrides_and_precedence():
     # ros2 launch passes everything as strings; "" selects preset default.
+    cfg_fuel_auto = resolve_training_config(level=3, scale="big", ship_model="fuel")
+    assert cfg_fuel_auto.ship_model == "fuel" and cfg_fuel_auto.terrain == "fuel"
+    cfg_flat = resolve_training_config(
+        level=1, ship_model="fuel", terrain="flat", terrain_intensity="aggressive")
+    assert cfg_flat.terrain == "flat" and cfg_flat.terrain_intensity == "aggressive"
+
     cfg = resolve_training_config(
         level="2", scale="big", visibility="heavy", current_speed="0.5",
         current_dir="180", current_gust="true", use_tether="true",
         tether_links="20", tether_mode="graded", tether_length="40",
         sediment_plume="false", depth_fog="true", hud_overlay="false",
-        ship_model="fuel")
+        ship_model="fuel", terrain="contour", terrain_intensity="aggressive")
     assert cfg.ship_model == "fuel"
+    assert cfg.terrain == "contour" and cfg.terrain_intensity == "aggressive"
     assert cfg.level == 2 and cfg.visibility == "heavy"
     assert cfg.far_clip == 10.0 and cfg.current_speed == 0.5
     assert cfg.current_dir == 180.0 and cfg.current_gust is True
@@ -165,7 +173,9 @@ def test_invalid_overrides_raise_value_error():
         {"tether_seg_len": 0}, {"tether_seg_len": "-1"},
         {"tether_mode": "spiral"}, {"tether_length": 0},
         {"tether_links": "many"}, {"use_tether": "maybe"},
-        {"gui_mode": "vr"}, {"ship_model": "cloud"}, {"qgc_video_port": 70000},
+        {"gui_mode": "vr"}, {"ship_model": "cloud"},
+        {"terrain": "mars"}, {"terrain_intensity": "extreme"},
+        {"qgc_video_port": 70000},
         {"current_dir": float("nan")},
     ]
     for kwargs in bad:

@@ -48,6 +48,10 @@
        description="Gazebo GUI layout (fpv_chase|chase|headless)"/>
   <arg name="ship_model" default="local"
        description="Shipwreck visual model (local=lightweight offline mesh, fuel=cached OceanFloorShipwreck PBR mesh)"/>
+  <arg name="terrain" default="auto"
+       description="Seabed terrain mode (auto|contour|fuel|flat; auto=fuel when ship_model:=fuel, else contour)"/>
+  <arg name="terrain_intensity" default="auto"
+       description="Procedural contour relief (auto|gentle|aggressive; auto=gentle)"/>
 
   <!-- Stack toggles & SITL -->
   <arg name="use_gz" default="true"
@@ -106,7 +110,9 @@
             --sediment-mode=$(var sediment_mode)
             --depth-fog=$(var depth_fog)
             --gui-mode=$(var gui_mode)
-            --ship-model=$(var ship_model)"
+            --ship-model=$(var ship_model)
+            --terrain=$(var terrain)
+            --terrain-intensity=$(var terrain_intensity)"
         output="screen"/>
 
     <node pkg="rov_sim" exec="fpv_video_bridge.py" name="fpv_video_bridge" output="screen"

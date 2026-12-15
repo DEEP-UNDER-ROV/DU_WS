@@ -425,6 +425,12 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
         "SunkenShip_Normal.png",
         "SunkenShip_Metalness.png",
         "SunkenShip_Roughness.png",
+        "GroundSand_Albedo.png",
+        "GroundSant_Normal.png",
+        "GroundSand_Roughness.jpg",
+        "Rock_Albedo.png",
+        "Rock_Normal.png",
+        "Rock_Roughness.png",
     ):
         (tex_dir / fn).write_bytes(b"PNG")
 
@@ -456,12 +462,64 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
         </triangles>
       </mesh>
     </geometry>
+    <geometry id="Ground-lib" name="GroundMesh">
+      <mesh>
+        <source id="Ground-POSITION">
+          <float_array id="Ground-POSITION-array" count="12">-40 -40 0 40 -40 0 40 40 4 -40 40 6</float_array>
+        </source>
+        <source id="Ground-Normal0">
+          <float_array id="Ground-Normal0-array" count="3">0 0 1</float_array>
+        </source>
+        <source id="Ground-UV0">
+          <float_array id="Ground-UV0-array" count="6">0 0 1 0 0 1</float_array>
+        </source>
+        <vertices id="Ground-VERTEX">
+          <input semantic="POSITION" source="#Ground-POSITION"/>
+        </vertices>
+        <triangles count="2">
+          <input semantic="VERTEX" offset="0" source="#Ground-VERTEX"/>
+          <input semantic="NORMAL" offset="1" source="#Ground-Normal0"/>
+          <input semantic="TEXCOORD" offset="2" source="#Ground-UV0"/>
+          <p>0 0 0 1 0 1 2 0 2 0 0 0 2 0 2 3 0 1</p>
+        </triangles>
+      </mesh>
+    </geometry>
+    <geometry id="Rock-lib" name="RockMesh">
+      <mesh>
+        <source id="Rock-POSITION">
+          <float_array id="Rock-POSITION-array" count="9">45 45 0 55 45 0 50 55 12</float_array>
+        </source>
+        <source id="Rock-Normal0">
+          <float_array id="Rock-Normal0-array" count="3">0 0 1</float_array>
+        </source>
+        <source id="Rock-UV0">
+          <float_array id="Rock-UV0-array" count="6">0 0 1 0 0 1</float_array>
+        </source>
+        <vertices id="Rock-VERTEX">
+          <input semantic="POSITION" source="#Rock-POSITION"/>
+        </vertices>
+        <triangles count="1">
+          <input semantic="VERTEX" offset="0" source="#Rock-VERTEX"/>
+          <input semantic="NORMAL" offset="1" source="#Rock-Normal0"/>
+          <input semantic="TEXCOORD" offset="2" source="#Rock-UV0"/>
+          <p>0 0 0 1 0 1 2 0 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
   </library_geometries>
   <library_visual_scenes>
     <visual_scene id="Scene">
       <node id="SunkenShip" name="SunkenShip">
         <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
         <instance_geometry url="#SunkenShip-lib"/>
+      </node>
+      <node id="Ground" name="Ground">
+        <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+        <instance_geometry url="#Ground-lib"/>
+      </node>
+      <node id="Rock" name="Rock">
+        <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+        <instance_geometry url="#Rock-lib"/>
       </node>
     </visual_scene>
   </library_visual_scenes>
@@ -487,6 +545,59 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
     assert obj_file.read_text(encoding="utf-8").startswith("# native_length_m=8.000000")
     assert ship.find("./link/collision") is not None
     assert vis.findtext("./material/pbr/metal/albedo_map", "").startswith("file://")
+    assert w.find("./world/model[@name='sand_heightmap']/link/visual[@name='fuel_ground_visual']") is not None
+    assert w.find("./world/model[@name='sand_heightmap']/link/visual[@name='fuel_rock_visual']") is not None
     assert "https://" not in bundle["world"].read_text(encoding="utf-8")
     meta = json.loads(bundle["meta"].read_text(encoding="utf-8"))
-    assert meta["ship_model"] == "fuel"
+    assert meta["ship_model"] == "fuel" and meta["terrain"] == "fuel"
+
+
+def test_contour_terrain_pads_mountains_and_draping(tmp_path: Path):
+    """Procedural contour terrain keeps spawn/ship/tether flat, adds mountains, and drapes assets."""
+    cfg_gentle = resolve_training_config(
+        level=1, scale="mini", terrain="contour", terrain_intensity="gentle")
+    cfg_aggr = resolve_training_config(
+        level=1, scale="mini", terrain="contour", terrain_intensity="aggressive")
+    cfg_flat = resolve_training_config(level=1, scale="mini", terrain="flat")
+
+    # Flat pads at spawn remain 0.0; outer rim reaches mountain relief (>= 10 m)
+    assert gtw.evaluate_terrain_height(0.0, 0.0, cfg_gentle) == pytest.approx(0.0, abs=1e-6)
+    assert gtw.evaluate_terrain_height(0.0, 0.0, cfg_aggr) == pytest.approx(0.0, abs=1e-6)
+    assert gtw.evaluate_terrain_height(50.0, 50.0, cfg_flat) == 0.0
+    outer_heights = [
+        gtw.evaluate_terrain_height(x, y, cfg_gentle)
+        for x in (-45.0, 65.0)
+        for y in (-45.0, 45.0)
+    ]
+    assert max(outer_heights) >= 10.0
+
+    # Aggressive produces stronger interior corridor relief than gentle
+    corr_aggr = [gtw.evaluate_terrain_height(x, 0.0, cfg_aggr) for x in range(8, 25)]
+    corr_gentle = [gtw.evaluate_terrain_height(x, 0.0, cfg_gentle) for x in range(8, 25)]
+    assert max(corr_aggr) > max(corr_gentle) + 0.5
+
+    # L3 big contour keeps clump/tether pad flat underneath all capsules
+    cfg_l3 = resolve_training_config(level=3, scale="big", terrain="contour")
+    pts_l3 = gtw.compute_tether_points(cfg_l3)
+    for q in pts_l3:
+        assert gtw.evaluate_terrain_height(q[0], q[1], cfg_l3, pts_l3) == pytest.approx(0.0, abs=1e-6)
+
+    # Generated bundle uses sand_heightmap mesh visuals & collision, drapes cable, flat mode uses plane
+    b_c = gtw.generate_world_bundle(cfg_aggr, tmp_path / "l1_aggr", MODELS_ROOT)
+    w_c = ET.parse(b_c["world"]).getroot()
+    sf = w_c.find("./world/model[@name='sand_heightmap']/link")
+    assert sf is not None
+    assert sf.find("./collision[@name='seafloor_collision']/geometry/mesh/uri") is not None
+    assert sf.find("./visual[@name='seabed_sand_visual']") is not None
+    assert sf.find("./visual[@name='seabed_mountains_visual']") is not None
+    assert (tmp_path / "l1_aggr" / "seabed_collision.obj").is_file()
+    assert (tmp_path / "l1_aggr" / "seabed_mountains.obj").is_file()
+    cable_zs = [
+        _parse_pose6(v.find("pose"))[2]
+        for v in w_c.findall("./world/model[@name='subsea_cable']/link/visual")
+    ]
+    assert max(cable_zs) - min(cable_zs) > 0.5  # cable drapes up over ridges
+
+    b_f = gtw.generate_world_bundle(cfg_flat, tmp_path / "l1_flat", MODELS_ROOT)
+    w_f = ET.parse(b_f["world"]).getroot()
+    assert w_f.find("./world/model[@name='sand_heightmap']/link/collision[@name='seafloor_collision']/geometry/plane") is not None

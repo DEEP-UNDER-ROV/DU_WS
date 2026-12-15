@@ -45,6 +45,8 @@ SEDIMENT_MODES = ("hybrid", "3d", "2d")
 TETHER_MODES = ("uniform", "graded")
 GUI_MODES = ("fpv_chase", "chase", "headless")
 SHIP_MODELS = ("local", "fuel")
+TERRAIN_MODES = ("auto", "contour", "fuel", "flat")
+TERRAIN_INTENSITIES = ("auto", "gentle", "aggressive")
 
 # Beer-Lambert coefficients (1/m) satisfy beta_r > beta_g > beta_b (red fades
 # first); bg_rgb is the 0..255 form of `background`. far_clip_big applies when
@@ -148,6 +150,8 @@ class TrainingConfig:
     max_time_s: float
     ship_scale: float
     ship_model: str = "local"
+    terrain: str = "contour"
+    terrain_intensity: str = "gentle"
     spawn_pos: tuple[float, float, float] = SPAWN_POS
     ship_pose: Optional[tuple[float, float, float, float]] = None
     ship_obb: Optional[tuple[float, float, float, float, float]] = None
@@ -457,7 +461,8 @@ def resolve_training_config(level=1, scale="mini", visibility="",
                             sediment_plume="", sediment_mode="hybrid",
                             depth_fog=False, hud_overlay=True, grading=True,
                             qgc_video_port=5600, qgc_mavlink_port=14550,
-                            gui_mode="fpv_chase", ship_model="local") -> TrainingConfig:
+                            gui_mode="fpv_chase", ship_model="local",
+                            terrain="auto", terrain_intensity="auto") -> TrainingConfig:
     """Resolve level/scale presets plus overrides into a :class:`TrainingConfig`.
 
     Any blank (``""``/``None``) override selects the preset default. Values may
@@ -490,6 +495,10 @@ def resolve_training_config(level=1, scale="mini", visibility="",
     mport = _parse_port("qgc_mavlink_port", qgc_mavlink_port)
     gui = _parse_choice("gui_mode", gui_mode, GUI_MODES, "fpv_chase")
     ship_mdl = _parse_choice("ship_model", ship_model, SHIP_MODELS, "local")
+    t_mode_raw = _parse_choice("terrain", terrain, TERRAIN_MODES, "auto")
+    resolved_terrain = ("fuel" if ship_mdl == "fuel" else "contour") if t_mode_raw == "auto" else t_mode_raw
+    t_int_raw = _parse_choice("terrain_intensity", terrain_intensity, TERRAIN_INTENSITIES, "auto")
+    resolved_t_int = "gentle" if t_int_raw == "auto" else t_int_raw
 
     mode = _parse_choice("tether_mode", tether_mode, TETHER_MODES, sp["tether_mode"])
     length = _parse_float("tether_length", tether_length, sp["tether_length"][lvl])
@@ -524,7 +533,9 @@ def resolve_training_config(level=1, scale="mini", visibility="",
         sediment_plume=plume, sediment_mode=smode, depth_fog=fog,
         hud_overlay=hud, grading=grade, qgc_video_port=vport,
         qgc_mavlink_port=mport, gui_mode=gui, par_time_s=par, max_time_s=max_t,
-        ship_scale=sp["ship_scale"], ship_model=ship_mdl, spawn_pos=SPAWN_POS,
+        ship_scale=sp["ship_scale"], ship_model=ship_mdl,
+        terrain=resolved_terrain, terrain_intensity=resolved_t_int,
+        spawn_pos=SPAWN_POS,
         ship_pose=layout["ship_pose"], ship_obb=layout["ship_obb"],
         clump_pose=clump, gates=layout["gates"],
         cable_waypoints=layout["cable_waypoints"],
