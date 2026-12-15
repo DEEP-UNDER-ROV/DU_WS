@@ -79,11 +79,14 @@
   <let name="resolved_qgc_mavlink_port"
        value="$(eval '(\'19555\' if \'$(var use_mavros)\'.strip().lower() == \'true\' else \'14550\') if \'$(var qgc_mavlink_port)\'.strip().lower() in (\'\', \'auto\') else \'$(var qgc_mavlink_port)\'.strip()')"/>
   <let name="sitl_primary_port"
-       value="$(eval '\'14550\' if \'$(var use_mavros)\'.strip().lower() == \'true\' else \'$(var resolved_qgc_mavlink_port)\'')"/>
+       value="$(eval '\'14550\' if (\'$(var use_mavros)\'.strip().lower() == \'true\' or \'$(var resolved_qgc_mavlink_port)\'.strip() in (\'\', \'0\')) else \'$(var resolved_qgc_mavlink_port)\'')"/>
   <let name="meta_file"
        value="/tmp/rov_train_l$(var level)_dir/rov_train_l$(var level)_meta.json"/>
 
   <group if="$(var use_gz)">
+    <!-- Synchronously unlink any stale _meta.json before spawning concurrent child processes -->
+    <let name="_clean_stale_meta"
+         value="$(eval '(__import__(\'pathlib\').Path(\'$(var meta_file)\').unlink(missing_ok=True), __import__(\'pathlib\').Path(\'$(var meta_file)\').with_suffix(\'.json.tmp\').unlink(missing_ok=True)) and \'\'')"/>
     <executable
         cmd="$(find-pkg-prefix rov_sim)/lib/rov_sim/pilot_gz_runner.py
             --level=$(var level)

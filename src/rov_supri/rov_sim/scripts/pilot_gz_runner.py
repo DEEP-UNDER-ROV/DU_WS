@@ -195,9 +195,36 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _unlink_stale_meta(out_dir: Path, level: int) -> None:
+    """Remove any stale _meta.json (and .json.tmp) before regenerating."""
+    meta_path = out_dir / f"rov_train_l{level}_meta.json"
+    for stale in (meta_path, meta_path.with_suffix(".json.tmp")):
+        try:
+            stale.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_arg_parser()
     args, _unknown = parser.parse_known_args(argv)
+
+    # Remove any stale _meta.json as early as possible (before resolve_training_config)
+    # so a concurrently launched pilot_grader.py never reads metadata from a prior run.
+    early_level: Optional[int] = None
+    try:
+        parsed_lvl = int(str(args.level).strip())
+        if parsed_lvl > 0:
+            early_level = parsed_lvl
+    except ValueError:
+        early_level = None
+    if early_level is not None:
+        early_out_dir = (
+            Path(args.out_dir).expanduser()
+            if args.out_dir.strip()
+            else Path(f"/tmp/rov_train_l{early_level}_dir")
+        )
+        _unlink_stale_meta(early_out_dir, early_level)
 
     try:
         cfg = resolve_training_config(
@@ -226,18 +253,18 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.out_dir.strip()
         else Path(f"/tmp/rov_train_l{cfg.level}_dir")
     )
-
-    # Remove any stale _meta.json before regenerating so pilot_grader.py waits
-    # cleanly for the fresh atomic write from generate_world_bundle().
-    meta_path = out_dir / f"rov_train_l{cfg.level}_meta.json"
-    for stale in (meta_path, meta_path.with_suffix(".json.tmp")):
-        try:
-            stale.unlink(missing_ok=True)
-        except OSError:
-            pass
+    if cfg.level != early_level:
+        _unlink_stale_meta(out_dir, cfg.level)
 
     try:
         rov_sim_share, rov_sim_prefix, ardu_gazebo_prefix = resolve_package_paths()
+        if ardu_gazebo_prefix is None:
+            print(
+                "[pilot_gz_runner] warning: ardupilot_gazebo package prefix not found; "
+                "relying on existing GZ_SIM_SYSTEM_PLUGIN_PATH",
+                file=sys.stderr,
+                flush=True,
+            )
         paths = generate_world_bundle(cfg, out_dir, rov_sim_share / "models")
         cmd = build_gz_command(cfg, paths["world"], rov_sim_share)
     except (ValueError, FileNotFoundError) as exc:
