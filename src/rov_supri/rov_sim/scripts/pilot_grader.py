@@ -432,7 +432,7 @@ def run_node(args: argparse.Namespace) -> int:
         yaw = quat_to_yaw(ori.x, ori.y, ori.z, ori.w)
         now_wall = time.monotonic()
         with lock:
-            t_sec = _msg_stamp_sec(msg, fallback=state_box["last_sim_t"])
+            t_sec = _msg_stamp_sec(msg, fallback=None)
             state_box["last_sim_t"] = t_sec
             alt = (
                 state_box["altitude"]

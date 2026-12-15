@@ -346,6 +346,15 @@ def draw_scoring_hud(
     elif not banner and state == "FAILED":
         fail_reason = str(st.get("fail_reason") or "FAILED").upper()
         banner = f"FAIL - {fail_reason}"
+    elif (
+        not banner
+        and state == "ACTIVE"
+        and level == 4
+        and gates_cleared >= gates_total
+        and orbit_pct >= 100.0
+        and abs(net_turns) <= 0.6
+    ):
+        banner = "RETURN TO START"
 
     if banner:
         safe_banner = _ascii_safe(banner)

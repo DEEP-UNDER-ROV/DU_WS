@@ -462,3 +462,59 @@ def test_pilot_grader_cli_helpers(tmp_path: Path):
     line = pg.format_scorecard_line(st)
     assert "[READY]" in line and "LVL 1 (rocks)" in line
 
+
+def test_ready_contacts_do_not_count_or_fail_and_preserve_silt_spike():
+    meta = _meta_from_level(2, "mini", max_hits=2)
+    grader = PilotGrader(meta, sediment_plume=True, sediment_mode="hybrid")
+    st, _ = grader.step(0.0, 0.0, 0.0, -15.5, 0.0, 0.0, 0.0, 0.0, 1.5)
+    assert st["state"] == "READY"
+    assert st["silt_level"] == pytest.approx(0.0)
+
+    # Repeated debounced contacts while still READY must NOT increment hits or fail
+    for i in range(4):
+        alerts = grader.record_contact(2.0 * (i + 1), f"rock_medium_{i}::link::collision")
+        assert alerts == []
+    st = grader.status_dict()
+    assert st["state"] == "READY"
+    assert st["hits"] == 0
+    assert grader.hit_events == []
+
+    # Seabed contact while READY still spikes silt_level & emit_3d without counting as a hit
+    alerts = grader.record_contact(10.0, "sand_heightmap::link::seafloor_collision")
+    assert alerts == []
+    st = grader.status_dict()
+    assert st["state"] == "READY"
+    assert st["hits"] == 0
+    assert st["silt_level"] == pytest.approx(1.0, abs=1e-6)
+    assert st["emit_3d"] is True
+
+
+def test_collision_limit_refreshes_elapsed_s_without_extra_step():
+    meta = _meta_from_level(1, "mini", max_hits=2, par_time_s=10.0)
+    grader = PilotGrader(meta, sediment_plume=False, sediment_mode="hybrid")
+    grader.step(0.0, 0.0, 0.0, -15.5, 0.0, 0.0, 0.0, 0.0, 1.5)
+    # Transition READY -> ACTIVE at t=1.0
+    st, _ = grader.step(1.0, 1.0, 0.0, -15.5, 0.0, 0.5, 0.0, 0.0, 1.5)
+    assert st["state"] == "ACTIVE"
+    assert st["elapsed_s"] == pytest.approx(0.0)
+
+    # Last step() was at t=2.0 (elapsed_s == 1.0)
+    st, _ = grader.step(2.0, 1.2, 0.0, -15.5, 0.0, 0.2, 0.0, 0.0, 1.5)
+    assert st["elapsed_s"] == pytest.approx(1.0)
+
+    # Hit max_hits + 1 in ACTIVE at later timestamps without calling step() again
+    grader.record_contact(5.0, "rock_large_0::link::collision")
+    grader.record_contact(10.0, "rock_large_1::link::collision")
+    alerts = grader.record_contact(27.0, "rock_large_2::link::collision")
+
+    assert any("COLLISION LIMIT" in msg for _, msg in alerts)
+    st = grader.status_dict()
+    assert st["state"] == "FAILED"
+    assert st["fail_reason"] == "COLLISION LIMIT"
+    assert st["hits"] == 3
+    assert st["elapsed_s"] == pytest.approx(26.0, abs=1e-2)
+    # Score reflects 3 hits (-30) and 16.0 s overtime * 0.25/s (-4.0 -> 66)
+    assert st["score"] == 66
+    assert st["grade"] == "FAIL"
+
+

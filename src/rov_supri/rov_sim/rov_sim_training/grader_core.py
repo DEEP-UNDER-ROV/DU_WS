@@ -397,7 +397,7 @@ class PilotGrader:
             if self._prev_silt_t is None or t_sec >= self._prev_silt_t:
                 self._prev_silt_t = t_sec
 
-        if not self.grading_enabled or self.state in ("PASSED", "FAILED"):
+        if not self.grading_enabled or self.state != "ACTIVE":
             return alerts
 
         prev_hit = self._last_hit_time.get(category)
@@ -417,6 +417,8 @@ class PilotGrader:
             )
         )
         if self.hits > self.max_hits:
+            if self._active_start_t is not None:
+                self.elapsed_s = max(0.0, self.elapsed_s, t_sec - self._active_start_t)
             self._trigger_fail("COLLISION LIMIT", alerts)
         return alerts
 

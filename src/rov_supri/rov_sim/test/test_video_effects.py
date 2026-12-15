@@ -336,3 +336,55 @@ def test_fpv_bridge_cli_and_gz_image_decoders():
     assert np.isnan(decoded_depth[0, 2])
     assert np.isinf(decoded_depth[1, 0])
     assert decoded_depth[0, 1] == pytest.approx(2.5)
+
+
+def test_hud_level4_return_to_start_cue():
+    """Level 4 ACTIVE with gates cleared, full orbit, and |turns| <= 0.6 renders RETURN TO START."""
+    base = np.full((360, 640, 3), (25, 60, 85), dtype=np.uint8)
+    flags = {"visibility": "heavy", "depth_fog": True, "sediment_mode": "hybrid"}
+    center_y0, center_y1 = 90, 270
+    center_x0, center_x1 = 100, 540
+
+    l4_ready_return = {
+        "state": "ACTIVE",
+        "score": 95,
+        "grade": "A",
+        "hits": 0,
+        "max_hits": 5,
+        "gates_cleared": 4,
+        "gates_total": 4,
+        "cable_err_m": 0.3,
+        "orbit_pct": 100.0,
+        "standoff_m": 3.0,
+        "net_turns": 0.25,
+        "silt_level": 0.12,
+        "emit_3d": True,
+        "warnings": ["SILT"],
+        "banner": "",
+        "level": 4,
+        "level_name": "full_mission",
+        "elapsed_s": 140.0,
+        "par_time_s": 300.0,
+        "current_speed": 0.35,
+        "current_dir": 90.0,
+        "visibility": "heavy",
+    }
+    out_cue = draw_scoring_hud(base, l4_ready_return, flags)
+    # Info banner drawn in upper-center band (below top bar, above center ROI)
+    assert not np.array_equal(out_cue[50:90, 180:460], base[50:90, 180:460])
+    # Center FPV ROI remains completely unobstructed
+    np.testing.assert_array_equal(
+        out_cue[center_y0:center_y1, center_x0:center_x1],
+        base[center_y0:center_y1, center_x0:center_x1],
+    )
+
+    # When tether is still wrapped (|net_turns| > 0.6), banner is NOT drawn
+    l4_wrapped = dict(l4_ready_return, net_turns=0.95, warnings=["UNWIND TETHER"])
+    out_wrapped = draw_scoring_hud(base, l4_wrapped, flags)
+    np.testing.assert_array_equal(out_wrapped[50:90, 180:460], base[50:90, 180:460])
+
+    # When orbit is incomplete, banner is NOT drawn
+    l4_mid_orbit = dict(l4_ready_return, orbit_pct=87.5)
+    out_mid = draw_scoring_hud(base, l4_mid_orbit, flags)
+    np.testing.assert_array_equal(out_mid[50:90, 180:460], base[50:90, 180:460])
+
