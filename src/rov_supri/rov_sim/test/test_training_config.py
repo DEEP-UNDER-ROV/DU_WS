@@ -29,7 +29,7 @@ def test_level_and_scale_defaults():
     assert c1.far_clip == 25.0
     assert c1.par_time_s == 120.0 and c1.max_time_s == 240.0
     assert c1.tether_segments == []
-    assert c1.terrain == "contour" and c1.terrain_intensity == "gentle"
+    assert c1.terrain == "contour" and c1.terrain_intensity == "aggressive"
 
     c2 = resolve_training_config(level=2, scale="mini")
     assert (c2.visibility, c2.current_speed) == ("murky", 0.20)
@@ -66,8 +66,8 @@ def test_level_and_scale_defaults():
         "rocks", "wreck", "wreck_rocks", "mission"]
     assert len(c1.gates) == 4 and c1.ship_pose is None and c1.ship_obb is None
     assert c2.ship_obb is not None and len(c2.markers) == 4
-    assert c2.rock_placements == [] and c2.clump_pose is None
-    assert len(c3.rock_placements) == 9 and c3.clump_pose is not None
+    assert len(c2.rock_placements) >= 8 and c2.clump_pose is None
+    assert len(c3.rock_placements) > 9 and c3.clump_pose is not None
 
 
 def test_visibility_presets_expose_fog_coefficients():
@@ -255,17 +255,25 @@ def test_layouts_are_deterministic_and_collision_free(scale, level):
             d = point_to_obb_distance_2d(rock["x"], rock["y"], *a.ship_obb)
             assert d > rock["radius"] + 1.0  # rocks never touch the hull
 
-    # pairwise rock channels stay inside the spec window (ring levels)
+    # L2 keeps the 1.5-6.0 m inspection orbit clear while scattering outer seabed rocks
+    if level == 2 and a.ship_obb is not None:
+        for rock in a.rock_placements:
+            assert point_to_obb_distance_2d(rock["x"], rock["y"], *a.ship_obb) > rock["radius"] + 6.5
+
+    # pairwise rock channels stay navigable while ring placement stays organic (not an exact ellipse)
     if level in (3, 4):
         ring = [r for r in a.rock_placements if r.get("cluster") is not None]
         assert len(ring) == 9
-        lo, hi = (2.5, 3.5) if scale == "mini" else (3.5, 5.0)
+        lo = 2.5 if scale == "mini" else 3.5
         n = len(ring)
         for i in range(n):
             r1, r2 = ring[i], ring[(i + 1) % n]
             gap = math.hypot(r1["x"] - r2["x"], r1["y"] - r2["y"]) \
                 - r1["radius"] - r2["radius"]
-            assert lo <= gap <= hi, (gap, lo, hi)
+            assert gap >= lo - 1e-6, (gap, lo)
+        hull_dists = [point_to_obb_distance_2d(r["x"], r["y"], *a.ship_obb) for r in ring]
+        assert max(hull_dists) - min(hull_dists) > 0.4  # non-uniform organic reef
+        assert len(a.rock_placements) > 9  # includes satellite & valley outcrops
 
     if a.ship_obb is not None:
         hl = SCALE_PRESETS[scale]["ship_length"] / 2.0

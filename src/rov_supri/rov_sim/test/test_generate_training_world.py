@@ -411,6 +411,9 @@ def test_tether_zero_rpy_links_and_orthogonal_joint_axes(tmp_path: Path):
 def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
     """Opt-in ship_model='fuel' extracts local Collada cache and errors clearly when absent."""
     cfg_fuel = resolve_training_config(level=3, scale="big", ship_model="fuel")
+    assert cfg_fuel.terrain_intensity == "aggressive"
+    cfg_fuel_gentle = resolve_training_config(
+        level=3, scale="big", ship_model="fuel", terrain_intensity="gentle")
     monkeypatch.setattr(gtw, "_find_local_fuel_ship_dir", lambda: None)
     with pytest.raises(FileNotFoundError, match="OceanFloorShipwreck"):
         gtw.generate_world_bundle(cfg_fuel, tmp_path / "missing_fuel", MODELS_ROOT)
@@ -548,7 +551,7 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache_root))
     monkeypatch.setattr(gtw, "_find_local_fuel_ship_dir", lambda: fake_ver)
 
-    bundle = gtw.generate_world_bundle(cfg_fuel, tmp_path / "with_fuel", MODELS_ROOT)
+    bundle = gtw.generate_world_bundle(cfg_fuel_gentle, tmp_path / "with_fuel", MODELS_ROOT)
     w = ET.parse(bundle["world"]).getroot()
     ship = w.find("./world/model[@name='sunken_ship']")
     assert ship is not None
@@ -568,9 +571,7 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
     assert meta["ship_model"] == "fuel" and meta["terrain"] == "fuel"
 
     # Aggressive terrain_intensity applies strong relief on fuel_ground.obj too (including around ship)
-    cfg_fuel_aggr = resolve_training_config(
-        level=3, scale="big", ship_model="fuel", terrain_intensity="aggressive")
-    b_aggr = gtw.generate_world_bundle(cfg_fuel_aggr, tmp_path / "with_fuel_aggr", MODELS_ROOT)
+    b_aggr = gtw.generate_world_bundle(cfg_fuel, tmp_path / "with_fuel_aggr", MODELS_ROOT)
     gentle_zs = [
         float(ln.split()[3])
         for ln in (tmp_path / "with_fuel" / "fuel_ground.obj").read_text(encoding="utf-8").splitlines()
@@ -610,9 +611,10 @@ def test_contour_terrain_pads_mountains_and_draping(tmp_path: Path):
     assert max(corr_aggr) > max(corr_gentle) + 0.5
 
     # L3 big contour keeps clump/tether/ship-interior flat, while aggressive adds orbit-band ridges
-    cfg_l3 = resolve_training_config(level=3, scale="big", terrain="contour")
-    cfg_l3_aggr = resolve_training_config(
-        level=3, scale="big", terrain="contour", terrain_intensity="aggressive")
+    cfg_l3 = resolve_training_config(
+        level=3, scale="big", terrain="contour", terrain_intensity="gentle")
+    cfg_l3_aggr = resolve_training_config(level=3, scale="big", terrain="contour")
+    assert cfg_l3_aggr.terrain_intensity == "aggressive"
     pts_l3 = gtw.compute_tether_points(cfg_l3)
     for q in pts_l3:
         assert gtw.evaluate_terrain_height(q[0], q[1], cfg_l3, pts_l3) == pytest.approx(0.0, abs=1e-6)

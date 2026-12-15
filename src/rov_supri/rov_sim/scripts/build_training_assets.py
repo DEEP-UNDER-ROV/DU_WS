@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import struct
+import zlib
 from pathlib import Path
 
 Vec3 = tuple[float, float, float]
@@ -45,18 +47,92 @@ def _norm(v: Vec3) -> Vec3:
     return (v[0] / length, v[1] / length, v[2] / length)
 
 
+def _png_chunk(tag: bytes, data: bytes) -> bytes:
+    crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+
+def _write_rock_albedo_png(
+    path: Path, seed: int, base_rgb: tuple[float, float, float]
+) -> None:
+    """Write a deterministic seamless 256x256 basalt/moss rock albedo PNG (stdlib only)."""
+    size = 256
+    rng = random.Random(seed + 700)
+    waves = []
+    for freq, amp in ((1, 0.18), (2, 0.14), (4, 0.10), (7, 0.07), (13, 0.05)):
+        kx = rng.choice([-freq, freq])
+        ky = rng.randint(-freq, freq)
+        waves.append((2.0 * math.pi * kx, 2.0 * math.pi * ky, rng.uniform(0.0, 2.0 * math.pi), amp))
+        waves.append((2.0 * math.pi * ky, 2.0 * math.pi * (-kx), rng.uniform(0.0, 2.0 * math.pi), amp * 0.85))
+    moss_waves = [
+        (2.0 * math.pi * 2, 2.0 * math.pi * 1, rng.uniform(0.0, 2.0 * math.pi)),
+        (2.0 * math.pi * -1, 2.0 * math.pi * 3, rng.uniform(0.0, 2.0 * math.pi)),
+    ]
+    br, bg, bb = base_rgb
+    rows = bytearray()
+    for py in range(size):
+        rows.append(0)  # filter type 0
+        v = py / size
+        for px in range(size):
+            u = px / size
+            n = 0.0
+            for wx, wy, ph, amp in waves:
+                n += amp * math.sin(wx * u + wy * v + ph)
+            # Ridged stone veins + fine mineral grain
+            vein = 1.0 - abs(math.sin(2.0 * math.pi * (3 * u - 2 * v) + n * 2.2))
+            grain = (((px * 73856093 ^ py * 19349663 ^ seed * 83492791) & 0xFF) / 255.0 - 0.5) * 0.10
+            shade = max(0.45, min(1.55, 0.92 + n * 0.65 + (vein - 0.5) * 0.22 + grain))
+            # Subtle olive-moss silt patches on stone
+            m = 0.5 + 0.5 * math.sin(moss_waves[0][0] * u + moss_waves[0][1] * v + moss_waves[0][2] + n)
+            m *= 0.5 + 0.5 * math.cos(moss_waves[1][0] * u + moss_waves[1][1] * v + moss_waves[1][2])
+            moss = max(0.0, (m - 0.38) * 1.4)
+            r = max(0, min(255, int(255.0 * (br * shade * (1.0 - 0.25 * moss) + 0.14 * moss))))
+            g = max(0, min(255, int(255.0 * (bg * shade * (1.0 - 0.10 * moss) + 0.20 * moss))))
+            b = max(0, min(255, int(255.0 * (bb * shade * (1.0 - 0.35 * moss) + 0.11 * moss))))
+            rows.extend((r, g, b))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    idat = zlib.compress(bytes(rows), level=9)
+    png_bytes = b"".join([
+        b"\x89PNG\r\n\x1a\n",
+        _png_chunk(b"IHDR", ihdr),
+        _png_chunk(b"IDAT", idat),
+        _png_chunk(b"IEND", b""),
+    ])
+    path.write_bytes(png_bytes)
+
+
 def write_obj(
     path: Path,
     vertices: list[Vec3],
     faces: list[Tri],
     obj_name: str,
     smooth: bool = True,
+    write_uvs: bool = False,
 ) -> None:
-    """Write a closed triangle mesh to Wavefront OBJ with vertex/face normals."""
+    """Write a closed triangle mesh to Wavefront OBJ with normals (and optional UVs)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"# Procedural training asset: {obj_name}", f"o {obj_name}"]
     for x, y, z in vertices:
         lines.append(f"v {x:.5f} {y:.5f} {z:.5f}")
+
+    if write_uvs:
+        uv_scale = 0.65
+        for i0, i1, i2 in faces:
+            nx, ny, nz = _norm(
+                _cross(_sub(vertices[i1], vertices[i0]), _sub(vertices[i2], vertices[i0]))
+            )
+            ax, ay, az = abs(nx), abs(ny), abs(nz)
+            for idx in (i0, i1, i2):
+                vx, vy, vz = vertices[idx]
+                if az >= ax and az >= ay:
+                    u, v = vx * uv_scale, vy * uv_scale
+                elif ax >= ay:
+                    u, v = vy * uv_scale, vz * uv_scale
+                else:
+                    u, v = vx * uv_scale, vz * uv_scale
+                lines.append(f"vt {u:.5f} {v:.5f}")
 
     if smooth:
         accum = [[0.0, 0.0, 0.0] for _ in vertices]
@@ -69,18 +145,26 @@ def write_obj(
         for nx, ny, nz in accum:
             ux, uy, uz = _norm((nx, ny, nz))
             lines.append(f"vn {ux:.5f} {uy:.5f} {uz:.5f}")
-        for i0, i1, i2 in faces:
+        for fi, (i0, i1, i2) in enumerate(faces):
             a, b, c = i0 + 1, i1 + 1, i2 + 1
-            lines.append(f"f {a}//{a} {b}//{b} {c}//{c}")
+            if write_uvs:
+                t0, t1, t2 = fi * 3 + 1, fi * 3 + 2, fi * 3 + 3
+                lines.append(f"f {a}/{t0}/{a} {b}/{t1}/{b} {c}/{t2}/{c}")
+            else:
+                lines.append(f"f {a}//{a} {b}//{b} {c}//{c}")
     else:
-        for fi, (i0, i1, i2) in enumerate(faces, start=1):
+        for i0, i1, i2 in faces:
             ux, uy, uz = _norm(
                 _cross(_sub(vertices[i1], vertices[i0]), _sub(vertices[i2], vertices[i0]))
             )
             lines.append(f"vn {ux:.5f} {uy:.5f} {uz:.5f}")
         for fi, (i0, i1, i2) in enumerate(faces, start=1):
             a, b, c = i0 + 1, i1 + 1, i2 + 1
-            lines.append(f"f {a}//{fi} {b}//{fi} {c}//{fi}")
+            if write_uvs:
+                base_t = (fi - 1) * 3
+                lines.append(f"f {a}/{base_t + 1}/{fi} {b}/{base_t + 2}/{fi} {c}/{base_t + 3}/{fi}")
+            else:
+                lines.append(f"f {a}//{fi} {b}//{fi} {c}//{fi}")
 
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -145,26 +229,53 @@ def _icosphere(subdivisions: int) -> tuple[list[Vec3], list[Tri]]:
 def _build_rock_mesh(
     target_diameter: float, height_ratio: float, seed: int
 ) -> tuple[list[Vec3], list[Tri]]:
+    """Build an angular, fractured seabed rock outcrop rather than a smooth sphere."""
     rng = random.Random(seed)
     verts, faces = _icosphere(subdivisions=2)
 
-    # Generate deterministic 3D harmonic waves for organic craggy displacement.
+    # Multi-frequency ridged crags for sharp outcrops and ledges.
     waves = []
-    for freq, amp in ((1.7, 0.14), (2.6, 0.09), (4.1, 0.055), (5.8, 0.035)):
+    for freq, amp in ((1.9, 0.20), (3.1, 0.12), (4.7, 0.07), (6.4, 0.04)):
         dx, dy, dz = _norm((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1)))
         phase = rng.uniform(0.0, 2.0 * math.pi)
         waves.append((freq * dx, freq * dy, freq * dz, phase, amp))
+
+    # Deterministic rock fracture / cleave planes.
+    cleave_planes = []
+    for _ in range(7):
+        nx, ny, nz = _norm((rng.gauss(0, 1), rng.gauss(0, 1), rng.uniform(-0.35, 0.85)))
+        thresh = rng.uniform(0.54, 0.78)
+        cleave_planes.append((nx, ny, nz, thresh))
+
+    # Slight planar anisotropy so different rock sizes don't share circular footprints.
+    ax = rng.uniform(0.92, 1.12)
+    ay = rng.uniform(0.86, 1.06)
 
     displaced: list[Vec3] = []
     for vx, vy, vz in verts:
         r = 1.0
         for kx, ky, kz, phase, amp in waves:
-            r += amp * math.sin(kx * vx + ky * vy + kz * vz + phase)
-        # Softly flatten the underside so the boulder plants solidly on seabed.
-        z_scaled = vz * r
-        if z_scaled < -0.45:
-            z_scaled = -0.45 + 0.25 * (z_scaled + 0.45)
-        displaced.append((vx * r, vy * r, z_scaled))
+            ridge = 1.0 - abs(math.sin(kx * vx + ky * vy + kz * vz + phase))
+            r += amp * (ridge - 0.5)
+        r += 0.05 * math.sin(4.5 * vz + seed * 0.2)
+
+        px, py, pz = vx * r * ax, vy * r * ay, vz * r
+        for nx, ny, nz, thresh in cleave_planes:
+            proj = px * nx + py * ny + pz * nz
+            if proj > thresh:
+                shift = 0.82 * (proj - thresh)
+                px -= nx * shift
+                py -= ny * shift
+                pz -= nz * shift
+
+        # Flare lower skirt slightly and flatten the seabed base for solid grounding.
+        if pz < -0.10:
+            flare = 1.0 + 0.18 * (-0.10 - pz)
+            px *= flare
+            py *= flare
+        if pz < -0.42:
+            pz = -0.42 + 0.20 * (pz + 0.42)
+        displaced.append((px, py, pz))
 
     xs = [v[0] for v in displaced]
     ys = [v[1] for v in displaced]
@@ -176,9 +287,9 @@ def _build_rock_mesh(
     span_y = max(ys) - min(ys)
     span_z = max(zs) - z_min
 
-    # Scale X and Y close to target_diameter while keeping natural slight asymmetry.
-    sx = target_diameter / span_x
-    sy = target_diameter / span_y
+    # Preserve approximate target_diameter in X and Y while allowing slight rocky elongation.
+    sx = (target_diameter * 1.03) / span_x
+    sy = (target_diameter * 0.94) / span_y
     sz = (target_diameter * height_ratio) / span_z
 
     final = [((x - cx) * sx, (y - cy) * sy, (z - z_min) * sz) for x, y, z in displaced]
@@ -195,14 +306,13 @@ def build_rock_model(
 ) -> None:
     mdir = training_dir / name
     verts, faces = _build_rock_mesh(diameter, height_ratio, seed)
-    write_obj(mdir / "meshes" / f"{name}.obj", verts, faces, name, smooth=True)
+    write_obj(mdir / "meshes" / f"{name}.obj", verts, faces, name, smooth=False, write_uvs=True)
+    _write_rock_albedo_png(mdir / "materials" / "rock_albedo.png", seed, diffuse_rgb)
     write_model_config(
         mdir,
         name,
         f"Lightweight offline procedural seabed boulder ({diameter:.1f} m native diameter).",
     )
-    r, g, b = diffuse_rgb
-    ar, ag, ab = r * 0.55, g * 0.55, b * 0.55
     sdf = f"""<?xml version="1.0"?>
 <sdf version="1.9">
   <model name="{name}">
@@ -222,9 +332,16 @@ def build_rock_model(
           </mesh>
         </geometry>
         <material>
-          <ambient>{ar:.3f} {ag:.3f} {ab:.3f} 1</ambient>
-          <diffuse>{r:.3f} {g:.3f} {b:.3f} 1</diffuse>
-          <specular>0.08 0.08 0.08 1</specular>
+          <ambient>0.85 0.85 0.85 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.04 0.04 0.04 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>materials/rock_albedo.png</albedo_map>
+              <roughness>0.94</roughness>
+              <metalness>0.02</metalness>
+            </metal>
+          </pbr>
         </material>
       </visual>
     </link>
@@ -882,16 +999,16 @@ def build_inspection_marker_model(training_dir: Path) -> None:
 def build_all_assets(training_dir: Path) -> None:
     training_dir.mkdir(parents=True, exist_ok=True)
     build_rock_model(
-        training_dir, "rock_small", diameter=1.2, height_ratio=0.76, seed=101,
-        diffuse_rgb=(0.34, 0.37, 0.35),
+        training_dir, "rock_small", diameter=1.2, height_ratio=0.66, seed=101,
+        diffuse_rgb=(0.35, 0.36, 0.31),
     )
     build_rock_model(
-        training_dir, "rock_medium", diameter=2.4, height_ratio=0.75, seed=202,
-        diffuse_rgb=(0.30, 0.33, 0.32),
+        training_dir, "rock_medium", diameter=2.4, height_ratio=0.78, seed=202,
+        diffuse_rgb=(0.30, 0.31, 0.28),
     )
     build_rock_model(
-        training_dir, "rock_large", diameter=3.8, height_ratio=0.74, seed=303,
-        diffuse_rgb=(0.27, 0.29, 0.30),
+        training_dir, "rock_large", diameter=3.8, height_ratio=0.88, seed=303,
+        diffuse_rgb=(0.27, 0.29, 0.27),
     )
     build_rock_arch_model(training_dir)
     build_sunken_ship_model(training_dir)

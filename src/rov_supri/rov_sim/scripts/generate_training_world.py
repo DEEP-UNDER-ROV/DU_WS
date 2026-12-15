@@ -507,29 +507,38 @@ def _cable_model_sdf(waypoints: list[tuple[float, float]],
 </model>"""
 
 
-def _scale_model_element(model: ET.Element, scale: float,
+def _scale_model_element(model: ET.Element,
+                         scale: float | tuple[float, float, float],
                          mesh_base: Path) -> None:
-    """Uniformly scale a model's geometry in place and absolutise mesh URIs."""
+    """Scale a model's geometry (uniform or XYZ) in place and absolutise URIs."""
+    if isinstance(scale, (tuple, list)):
+        sx, sy, sz = float(scale[0]), float(scale[1]), float(scale[2])
+    else:
+        sx = sy = sz = float(scale)
+    s_xy = max(sx, sy)
     for pose in model.iter("pose"):
         if pose.text and pose.text.strip():
             v = [float(t) for t in pose.text.split()]
+            factors = (sx, sy, sz)
             for i in range(min(3, len(v))):
-                v[i] *= scale
+                v[i] *= factors[i]
             pose.text = _vec(*v)
     for geom in model.iter("geometry"):
         for shape in list(geom):
             if shape.tag == "box":
                 size = shape.find("size")
-                v = [float(t) * scale for t in size.text.split()]
+                v = [float(t) * f for t, f in zip(size.text.split(), (sx, sy, sz))]
                 size.text = _vec(*v)
             elif shape.tag in ("sphere", "cylinder", "capsule"):
-                for tag in ("radius", "length"):
-                    e = shape.find(tag)
-                    if e is not None:
-                        e.text = _f(float(e.text) * scale)
+                rad = shape.find("radius")
+                if rad is not None:
+                    rad.text = _f(float(rad.text) * s_xy)
+                ln = shape.find("length")
+                if ln is not None:
+                    ln.text = _f(float(ln.text) * sz)
             elif shape.tag == "ellipsoid":
                 e = shape.find("radii")
-                e.text = _vec(*[float(t) * scale for t in e.text.split()])
+                e.text = _vec(*[float(t) * f for t, f in zip(e.text.split(), (sx, sy, sz))])
             elif shape.tag == "mesh":
                 uri = shape.find("uri")
                 if uri is not None and "://" not in uri.text:
@@ -540,12 +549,16 @@ def _scale_model_element(model: ET.Element, scale: float,
                     sc.text = "1 1 1"
                     idx = list(shape).index(uri) + 1 if uri is not None else 0
                     shape.insert(idx, sc)
-                sc.text = _vec(*[float(t) * scale for t in sc.text.split()])
+                sc.text = _vec(*[float(t) * f for t, f in zip(sc.text.split(), (sx, sy, sz))])
+    for map_tag in ("albedo_map", "normal_map", "metalness_map", "roughness_map", "emissive_map"):
+        for m_el in model.iter(map_tag):
+            if m_el.text and "://" not in m_el.text:
+                m_el.text = "file://" + str((mesh_base / m_el.text.strip()).resolve())
 
 
 def _inline_training_model(models_root: Path, source: str, name: str,
-                           pose: tuple[float, float, float, float],
-                           scale: float = 1.0) -> str:
+                           pose: tuple[float, ...],
+                           scale: float | tuple[float, float, float] = 1.0) -> str:
     """Return ``<model name=name>`` SDF cloned from ``models/training/<source>``."""
     base = models_root / "training" / source
     root = ET.parse(base / "model.sdf").getroot()
@@ -557,7 +570,10 @@ def _inline_training_model(models_root: Path, source: str, name: str,
         model.remove(old)
     _scale_model_element(model, scale, base)
     pe = ET.Element("pose")
-    pe.text = _vec(*pose[:3], 0, 0, pose[3])
+    if len(pose) == 6:
+        pe.text = _vec(*pose)
+    else:
+        pe.text = _vec(*pose[:3], 0, 0, pose[3])
     model.insert(0, pe)
     ET.indent(model, space="  ")
     return ET.tostring(model, encoding="unicode")
@@ -940,7 +956,8 @@ def _terrain_context(cfg: TrainingConfig,
     for x, y in cfg.cable_waypoints:
         take(x, y, 1.0)
     for rk in cfg.rock_placements:
-        take(rk["x"], rk["y"], rk.get("radius", 0.0) + 1.0)
+        if rk.get("role", "course") != "ambient":
+            take(rk["x"], rk["y"], rk.get("radius", 0.0) + 1.0)
     for mk in cfg.markers:
         take(mk["x"], mk["y"], 1.0)
     if cfg.ship_obb:
@@ -1722,10 +1739,18 @@ def _world_sdf(cfg: TrainingConfig, models_root: Path, world_name: str,
                 models_root, "sunken_ship", "sunken_ship", cfg.ship_pose,
                 cfg.ship_scale))
     for i, rk in enumerate(cfg.rock_placements):
-        rz = rk["z"] + (height_fn(rk["x"], rk["y"]) - 0.15 if height_fn else 0.0)
+        embed = min(0.55, 0.22 + 0.12 * float(rk.get("radius", 1.0)))
+        rz = rk["z"] + (height_fn(rk["x"], rk["y"]) - embed if height_fn else 0.0)
+        scale_val: float | tuple[float, float, float] = (
+            tuple(float(v) for v in rk["scale_xyz"])
+            if "scale_xyz" in rk
+            else float(rk["scale"])
+        )
         parts.append(_inline_training_model(
             models_root, rk["model"], f"{rk['model']}_{i}",
-            (rk["x"], rk["y"], rz, rk["yaw"]), float(rk["scale"])))
+            (rk["x"], rk["y"], rz, float(rk.get("roll", 0.0)),
+             float(rk.get("pitch", 0.0)), rk["yaw"]),
+            scale_val))
     for mk in cfg.markers:
         mz = mk["z"] + (height_fn(mk["x"], mk["y"]) if height_fn else 0.0)
         parts.append(_inline_training_model(

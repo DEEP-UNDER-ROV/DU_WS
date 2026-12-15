@@ -17,9 +17,16 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.187 0.204 0.193 1</ambient>
-          <diffuse>0.340 0.370 0.350 1</diffuse>
-          <specular>0.08 0.08 0.08 1</specular>
+          <ambient>0.85 0.85 0.85 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.04 0.04 0.04 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>materials/rock_albedo.png</albedo_map>
+              <roughness>0.94</roughness>
+              <metalness>0.02</metalness>
+            </metal>
+          </pbr>
         </material>
       </visual>
     </link>

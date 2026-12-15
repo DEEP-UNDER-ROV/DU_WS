@@ -162,7 +162,7 @@ export GZ_CONFIG_PATH="/usr/share/gz:${GZ_CONFIG_PATH:-}"
 
 - `ship_model:=local|fuel`: `local` *(default)* uses a 100% offline lightweight shipwreck mesh; `fuel` extracts a PCA-aligned PBR hull once to `~/.cache/rov_sim/fuel_sunken_ship_v1.obj` from a locally cached OpenRobotics `OceanFloorShipwreck` model under `~/.gz/fuel` while keeping deterministic box colliders (zero runtime network downloads).
 - `terrain:=auto|contour|fuel|flat`: `auto` *(default)* resolves to `fuel` when `ship_model:=fuel`, otherwise `contour`. `contour` generates procedural corridor hills, around-ship ridges, and `6.5–18 m` surrounding underwater mountains; `fuel` crops and caches `Ground` + `Rock` meshes (`~/.cache/rov_sim/fuel_terrain_v1_{ground,rock}.obj`) from the local `OceanFloorShipwreck` cache; `flat` uses a flat seabed plane for the lightest physics load. Course rocks, cable waypoints, and markers drape onto the active terrain automatically.
-- `terrain_intensity:=auto|gentle|aggressive`: applies to **both** `contour` and `fuel` modes (`auto` resolves to `gentle`). `aggressive` steepens hills along the approach corridor, tightens the flat clearance pad around the wreck, and raises ridges inside the around-ship inspection orbit band.
+- `terrain_intensity:=auto|gentle|aggressive`: applies to **both** `contour` and `fuel` modes (`auto` resolves to `aggressive`). Steepens hills along the approach corridor, tightens the flat clearance pad around the wreck, and raises ridges inside the around-ship inspection orbit band; pass `terrain_intensity:=gentle` for flatter beginner relief (same mesh size and RTF as `aggressive`).
 
 ### Grading, Scoring & HUD
 
@@ -202,7 +202,7 @@ export GZ_CONFIG_PATH="/usr/share/gz:${GZ_CONFIG_PATH:-}"
 | `gui_mode` | `fpv_chase` | `fpv_chase` \| `chase` \| `headless` |
 | `ship_model` | `local` | `local` (lightweight offline mesh) \| `fuel` (locally cached `OceanFloorShipwreck` PBR mesh) |
 | `terrain` | `auto` | `auto` (`fuel` when `ship_model:=fuel`, else `contour`) \| `contour` \| `fuel` \| `flat` |
-| `terrain_intensity` | `auto` | `auto` (`gentle`) \| `gentle` \| `aggressive` (hills through corridor and around wreck in both `contour` & `fuel` modes) |
+| `terrain_intensity` | `auto` | `auto` (`aggressive`) \| `gentle` \| `aggressive` (hills through corridor and around wreck in both `contour` & `fuel` modes) |
 | `use_gz` / `use_sitl` / `use_mavros` | `true` / `true` / `false` | Split Gazebo vs SITL terminals or enable MAVROS |
 | `qgc_video_port` / `qgc_mavlink_port` | `5600` / `auto` | `auto` resolves to `14550` direct or `19555` with MAVROS |
 | `log_dir` | `""` | Output folder (empty defaults to `~/.ros/pilot_training_runs`) |

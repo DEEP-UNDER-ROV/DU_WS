@@ -105,10 +105,10 @@ def test_training_models_valid_offline_and_under_size_budget():
         sdf_root = ET.parse(sdf).getroot()
         assert sdf_root.tag == "sdf"
 
-        # Verify every local mesh URI resolves on disk.
-        for uri_el in sdf_root.findall(".//mesh/uri"):
+        # Verify every local mesh & texture URI resolves on disk.
+        for uri_el in (*sdf_root.findall(".//mesh/uri"), *sdf_root.findall(".//pbr//albedo_map")):
             uri = (uri_el.text or "").strip()
-            assert uri, f"Empty mesh URI in {sdf}"
+            assert uri, f"Empty asset URI in {sdf}"
             if uri.startswith("model://"):
                 rel = uri[len("model://"):]
                 assert (MODELS_DIR / rel).is_file(), f"Unresolved {uri} in {sdf}"
