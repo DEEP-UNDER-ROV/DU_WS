@@ -406,6 +406,27 @@ def _cable_layout(gate_xs: list, widths: list, amp: float, wavelength: float,
                 pitch=rng.uniform(-0.08, 0.08),
                 role="course",
             ))
+            # Tuck a smaller companion cobble on the outer side of alternate gate boulders
+            if (idx + (0 if sgn > 0 else 1)) % 2 == 0:
+                nat_s = _ROCK_NATIVE_DIAMETER["rock_small"]
+                sc_x = rng.uniform(0.85, 1.35) * scale_p["flank_scale"]
+                sc_y = rng.uniform(0.80, 1.30) * scale_p["flank_scale"]
+                sc_z = rng.uniform(0.65, 1.15) * scale_p["flank_scale"]
+                r_cob = max(sc_x, sc_y) * nat_s / 2.0
+                cob_off = off + r_eff + r_cob * 0.75 + rng.uniform(0.05, 0.45)
+                cob_along = along + rng.uniform(-0.9, 0.9)
+                rocks.append(_rock(
+                    "rock_small",
+                    gx + sgn * cob_off * nx + cob_along * math.cos(yaw),
+                    gy + sgn * cob_off * ny + cob_along * math.sin(yaw),
+                    rng.uniform(0.0, 2.0 * math.pi),
+                    2.0 * r_cob,
+                    None,
+                    scale_xyz=(sc_x, sc_y, sc_z),
+                    roll=rng.uniform(-0.12, 0.12),
+                    pitch=rng.uniform(-0.12, 0.12),
+                    role="course",
+                ))
     _ = native_med
     return gates, cable, rocks
 
@@ -512,36 +533,36 @@ def _ring_rocks(cx: float, cy: float, half_len: float, half_wid: float,
         if not changed:
             break
 
-    # Add tucked smaller satellite outcrops outside select ring boulders without narrowing channels
+    # Add tucked satellite reef clusters outside select ring boulders without narrowing channels
     satellites: list[dict[str, Any]] = []
-    sat_target = 6 if scale_key == "mini" else 7
+    sat_target = 12 if scale_key == "mini" else 15
     chosen_indices = list(range(_RING_CLUSTERS))
     rng.shuffle(chosen_indices)
-    for idx in chosen_indices:
+    for idx in (*chosen_indices, *chosen_indices):
         if len(satellites) >= sat_target:
             break
         host = ring[idx]
         nx, ny = normals[idx]
         tx, ty = -ny, nx
-        for _attempt in range(8):
-            ang_off = rng.uniform(-0.55, 0.55)
+        for _attempt in range(10):
+            ang_off = rng.uniform(-0.85, 0.85)
             ox = nx * math.cos(ang_off) - tx * math.sin(ang_off)
             oy = ny * math.cos(ang_off) - ty * math.sin(ang_off)
-            mdl = rng.choice(("rock_small", "rock_medium"))
+            mdl = rng.choice(("rock_small", "rock_small", "rock_medium"))
             nat = _ROCK_NATIVE_DIAMETER[mdl]
-            s_base = rng.uniform(0.55, 1.05) * (1.0 if scale_key == "mini" else 1.25)
+            s_base = rng.uniform(0.55, 1.15) * (1.0 if scale_key == "mini" else 1.25)
             sx = s_base * rng.uniform(0.85, 1.18)
             sy = s_base * rng.uniform(0.85, 1.15)
-            sz = s_base * rng.uniform(0.70, 1.25)
+            sz = s_base * rng.uniform(0.70, 1.28)
             r_sat = max(sx, sy) * nat / 2.0
-            sep = host["radius"] + r_sat + rng.uniform(0.35, 1.15)
+            sep = host["radius"] + r_sat * 0.85 + rng.uniform(0.20, 1.35)
             sx_pos = host["x"] + ox * sep
             sy_pos = host["y"] + oy * sep
             if point_to_obb_distance_2d(sx_pos, sy_pos, cx, cy, half_len, half_wid, 0.0) <= r_sat + 1.55:
                 continue
-            if math.hypot(sx_pos - SPAWN_POS[0], sy_pos - SPAWN_POS[1]) <= r_sat + 2.6:
+            if math.hypot(sx_pos - SPAWN_POS[0], sy_pos - SPAWN_POS[1]) <= r_sat + 2.5:
                 continue
-            if math.hypot(sx_pos - CLUMP_XY[0], sy_pos - CLUMP_XY[1]) <= r_sat + 2.6:
+            if math.hypot(sx_pos - CLUMP_XY[0], sy_pos - CLUMP_XY[1]) <= r_sat + 2.5:
                 continue
             if any(math.hypot(sx_pos - m["x"], sy_pos - m["y"]) <= r_sat + 1.25 for m in markers):
                 continue
@@ -556,13 +577,13 @@ def _ring_rocks(cx: float, cy: float, half_len: float, half_wid: float,
                     break
             if blocks_channel:
                 continue
-            if any(math.hypot(sx_pos - s0["x"], sy_pos - s0["y"]) < r_sat + s0["radius"] + 0.6
+            if any(math.hypot(sx_pos - s0["x"], sy_pos - s0["y"]) < (r_sat + s0["radius"]) * 0.85
                    for s0 in satellites):
                 continue
             satellites.append(_rock(
                 mdl, sx_pos, sy_pos, rng.uniform(0.0, 2.0 * math.pi),
                 2.0 * r_sat, None, scale_xyz=(sx, sy, sz),
-                roll=rng.uniform(-0.12, 0.12), pitch=rng.uniform(-0.12, 0.12),
+                roll=rng.uniform(-0.14, 0.14), pitch=rng.uniform(-0.14, 0.14),
                 role="cluster_sat",
             ))
             break
@@ -592,7 +613,7 @@ def _ship_layout(scale_p: dict, cx: float, with_ring: bool, scale_key: str) -> d
 
 
 def _scatter_arena_rocks(level: int, scale_key: str, layout: dict[str, Any]) -> list[dict]:
-    """Deterministically scatter natural rock outcrops across the whole seabed & slopes."""
+    """Deterministically scatter natural multi-boulder reef clusters across the seabed & slopes."""
     rng = random.Random(4200 + level * 97 + (1 if scale_key == "big" else 0))
     existing = list(layout["rock_placements"])
     ship_obb = layout["ship_obb"]
@@ -602,66 +623,101 @@ def _scatter_arena_rocks(level: int, scale_key: str, layout: dict[str, Any]) -> 
 
     is_big = scale_key == "big"
     if ship_obb is not None:
-        max_x_course = ship_obb[0] + ship_obb[2] + (16.0 if is_big else 12.0)
+        max_x_course = ship_obb[0] + ship_obb[2] + (18.0 if is_big else 13.0)
     elif gates:
-        max_x_course = max(g["x"] for g in gates) + (16.0 if is_big else 12.0)
+        max_x_course = max(g["x"] for g in gates) + (18.0 if is_big else 13.0)
     else:
-        max_x_course = 32.0 if not is_big else 48.0
+        max_x_course = 34.0 if not is_big else 50.0
 
-    xmin = -16.0 if is_big else -11.0
+    xmin = -17.0 if is_big else -11.5
     xmax = max_x_course
     ymax = 34.0 if is_big else 22.0
-    target_count = 26 if is_big else 20
+    target_count = 34 if is_big else 24
 
     # Keep L2's 1.5-6.0 m orbit band totally clear; keep L3/L4 outside ring apron
-    ship_min_gap = (10.5 if is_big else 7.5) if level == 2 else (9.5 if is_big else 6.8)
-    rock_sep = 1.6 if is_big else 1.2
+    ship_min_gap = (9.5 if is_big else 6.8) if level == 2 else (8.8 if is_big else 6.0)
+    rock_sep = 1.0 if is_big else 0.8
 
-    scattered: list[dict[str, Any]] = []
+    def _clear_for_mission(rx: float, ry: float, r: float) -> bool:
+        if math.hypot(rx - SPAWN_POS[0], ry - SPAWN_POS[1]) <= r + 2.8:
+            return False
+        if math.hypot(rx - CLUMP_XY[0], ry - CLUMP_XY[1]) <= r + 2.5:
+            return False
+        if point_to_polyline_distance_2d(rx, ry, [CLUMP_XY, SPAWN_POS[:2]]) <= r + 2.5:
+            return False
+        if cable and point_to_polyline_distance_2d(rx, ry, cable) <= r + 2.4:
+            return False
+        if any(math.hypot(rx - g["x"], ry - g["y"]) <= r + g["width"] / 2.0 + 1.5 for g in gates):
+            return False
+        if ship_obb is not None and point_to_obb_distance_2d(rx, ry, *ship_obb) <= r + ship_min_gap:
+            return False
+        if any(math.hypot(rx - m["x"], ry - m["y"]) <= r + 2.0 for m in markers):
+            return False
+        return True
+
+    primaries: list[dict[str, Any]] = []
     attempts = 0
-    while len(scattered) < target_count and attempts < target_count * 25:
+    while len(primaries) < target_count and attempts < target_count * 30:
         attempts += 1
         rx = rng.uniform(xmin, xmax)
-        # Mix flanks & wider valley slopes naturally
-        if rng.random() < 0.45:
-            ry = rng.choice((-1.0, 1.0)) * rng.uniform(4.5 if not is_big else 6.0, ymax * 0.55)
+        # Mix approach flanks & wider valley slopes naturally
+        if rng.random() < 0.50:
+            ry = rng.choice((-1.0, 1.0)) * rng.uniform(3.8 if not is_big else 5.2, ymax * 0.62)
         else:
             ry = rng.uniform(-ymax, ymax)
 
-        mdl = rng.choices(("rock_small", "rock_medium", "rock_large"), weights=(0.45, 0.35, 0.20))[0]
+        mdl = rng.choices(("rock_small", "rock_medium", "rock_large"), weights=(0.40, 0.38, 0.22))[0]
         nat = _ROCK_NATIVE_DIAMETER[mdl]
-        s_base = rng.uniform(0.70, 1.35) * (1.25 if is_big else 1.0)
+        s_base = rng.uniform(0.72, 1.38) * (1.25 if is_big else 1.0)
         sx = s_base * rng.uniform(0.82, 1.22)
         sy = s_base * rng.uniform(0.80, 1.18)
         sz = s_base * rng.uniform(0.65, 1.35)
         r = max(sx, sy) * nat / 2.0
 
-        if math.hypot(rx - SPAWN_POS[0], ry - SPAWN_POS[1]) <= r + 3.2:
-            continue
-        if math.hypot(rx - CLUMP_XY[0], ry - CLUMP_XY[1]) <= r + 2.8:
-            continue
-        if point_to_polyline_distance_2d(rx, ry, [CLUMP_XY, SPAWN_POS[:2]]) <= r + 2.8:
-            continue
-        if cable and point_to_polyline_distance_2d(rx, ry, cable) <= r + 2.8:
-            continue
-        if any(math.hypot(rx - g["x"], ry - g["y"]) <= r + g["width"] / 2.0 + 1.8 for g in gates):
-            continue
-        if ship_obb is not None and point_to_obb_distance_2d(rx, ry, *ship_obb) <= r + ship_min_gap:
-            continue
-        if any(math.hypot(rx - m["x"], ry - m["y"]) <= r + 2.2 for m in markers):
+        if not _clear_for_mission(rx, ry, r):
             continue
         if any(math.hypot(rx - o["x"], ry - o["y"]) <= r + o["radius"] + rock_sep
-               for o in (*existing, *scattered)):
+               for o in (*existing, *primaries)):
             continue
 
-        scattered.append(_rock(
+        primaries.append(_rock(
             mdl, rx, ry, rng.uniform(0.0, 2.0 * math.pi),
             2.0 * r, None, scale_xyz=(sx, sy, sz),
             roll=rng.uniform(-0.14, 0.14), pitch=rng.uniform(-0.14, 0.14),
             role="ambient",
         ))
 
-    return scattered
+    # Build multi-boulder reef clusters by tucking 1-2 smaller companion rocks beside ~65% of hosts
+    companions: list[dict[str, Any]] = []
+    for host in primaries:
+        if rng.random() > 0.65:
+            continue
+        n_comp = 2 if rng.random() < 0.45 else 1
+        for _ in range(n_comp):
+            ang = rng.uniform(0.0, 2.0 * math.pi)
+            mdl = rng.choice(("rock_small", "rock_small", "rock_medium"))
+            nat = _ROCK_NATIVE_DIAMETER[mdl]
+            s_base = rng.uniform(0.55, 1.05) * (1.20 if is_big else 1.0)
+            sx = s_base * rng.uniform(0.82, 1.20)
+            sy = s_base * rng.uniform(0.82, 1.18)
+            sz = s_base * rng.uniform(0.65, 1.25)
+            rc = max(sx, sy) * nat / 2.0
+            sep = host["radius"] + rc + rng.uniform(-0.10, 0.55)
+            cx_pos = host["x"] + sep * math.cos(ang)
+            cy_pos = host["y"] + sep * math.sin(ang)
+            if not _clear_for_mission(cx_pos, cy_pos, rc):
+                continue
+            if any(math.hypot(cx_pos - c0["x"], cy_pos - c0["y"]) < (rc + c0["radius"]) * 0.85
+                   for c0 in (*existing, *companions)):
+                continue
+            companions.append(_rock(
+                mdl, cx_pos, cy_pos, rng.uniform(0.0, 2.0 * math.pi),
+                2.0 * rc, None, scale_xyz=(sx, sy, sz),
+                roll=rng.uniform(-0.15, 0.15), pitch=rng.uniform(-0.15, 0.15),
+                role="ambient",
+            ))
+
+    return primaries + companions
 
 
 def _build_layout(level: int, scale: str) -> dict:

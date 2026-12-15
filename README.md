@@ -127,7 +127,7 @@ config/
 
 ## Pilot Training
 
-`pilot_training.launch.xml` provides a 4-level underwater ROV pilot training environment (Gazebo Harmonic + ArduSub SITL + QGC RTP H.264 FPV stream + automated grading + hybrid sediment plumes + live water current + physical tether).
+`pilot_training.launch.xml` provides a 4-level underwater ROV pilot training environment (Gazebo Harmonic + ArduSub SITL + QGC RTP H.264 FPV stream + automated grading + hybrid sediment plumes + live water current + physical tether + procedural coral reefs & rocky terrain).
 
 | World Overview (`level:=3 scale:=big ship_model:=fuel terrain_intensity:=aggressive`) | `udin_rov_pilot` ROV & Physical Tether |
 |---|---|

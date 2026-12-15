@@ -644,3 +644,9 @@ def test_contour_terrain_pads_mountains_and_draping(tmp_path: Path):
     b_f = gtw.generate_world_bundle(cfg_flat, tmp_path / "l1_flat", MODELS_ROOT)
     w_f = ET.parse(b_f["world"]).getroot()
     assert w_f.find("./world/model[@name='sand_heightmap']/link/collision[@name='seafloor_collision']/geometry/plane") is not None
+
+    # Procedural coral reef flora is batched visual-only (>= 40 visuals, 0 collisions)
+    coral_m = w_c.find("./world/model[@name='coral_reef_flora']")
+    assert coral_m is not None
+    assert len(coral_m.findall("./link/visual")) >= 40
+    assert len(coral_m.findall(".//collision")) == 0

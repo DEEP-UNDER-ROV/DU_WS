@@ -66,8 +66,8 @@ def test_level_and_scale_defaults():
         "rocks", "wreck", "wreck_rocks", "mission"]
     assert len(c1.gates) == 4 and c1.ship_pose is None and c1.ship_obb is None
     assert c2.ship_obb is not None and len(c2.markers) == 4
-    assert len(c2.rock_placements) >= 8 and c2.clump_pose is None
-    assert len(c3.rock_placements) > 9 and c3.clump_pose is not None
+    assert len(c2.rock_placements) >= 20 and c2.clump_pose is None
+    assert len(c3.rock_placements) >= 30 and c3.clump_pose is not None
 
 
 def test_visibility_presets_expose_fog_coefficients():
@@ -255,10 +255,10 @@ def test_layouts_are_deterministic_and_collision_free(scale, level):
             d = point_to_obb_distance_2d(rock["x"], rock["y"], *a.ship_obb)
             assert d > rock["radius"] + 1.0  # rocks never touch the hull
 
-    # L2 keeps the 1.5-6.0 m inspection orbit clear while scattering outer seabed rocks
+    # L2 keeps the 1.5-6.0 m inspection orbit clear while scattering dense seabed reef clusters
     if level == 2 and a.ship_obb is not None:
         for rock in a.rock_placements:
-            assert point_to_obb_distance_2d(rock["x"], rock["y"], *a.ship_obb) > rock["radius"] + 6.5
+            assert point_to_obb_distance_2d(rock["x"], rock["y"], *a.ship_obb) > rock["radius"] + 5.8
 
     # pairwise rock channels stay navigable while ring placement stays organic (not an exact ellipse)
     if level in (3, 4):

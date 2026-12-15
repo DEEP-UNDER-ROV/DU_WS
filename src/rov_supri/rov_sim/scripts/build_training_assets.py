@@ -994,6 +994,242 @@ def build_inspection_marker_model(training_dir: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Procedural coral reef colonies (visual-only reef builders)
+# ---------------------------------------------------------------------------
+def _write_coral_albedo_png(
+    path: Path,
+    seed: int,
+    base_rgb: tuple[float, float, float],
+    accent_rgb: tuple[float, float, float],
+    pattern: str,
+) -> None:
+    """Write a deterministic 128x128 coral colony albedo PNG (stdlib only)."""
+    size = 128
+    rng = random.Random(seed + 900)
+    ph1 = rng.uniform(0.0, 2.0 * math.pi)
+    ph2 = rng.uniform(0.0, 2.0 * math.pi)
+    rows = bytearray()
+    for py in range(size):
+        rows.append(0)
+        v = py / size
+        for px in range(size):
+            u = px / size
+            speck = (((px * 73856093 ^ py * 19349663 ^ seed * 83492791) & 0xFF) / 255.0 - 0.5) * 0.14
+            if pattern == "brain":
+                warp = 0.22 * math.sin(2.0 * math.pi * (3 * u + 2 * v) + ph1)
+                w = math.sin(2.0 * math.pi * (6 * u + warp) + ph2) * math.cos(2.0 * math.pi * (5 * v - warp))
+                mix = max(0.0, min(1.0, 0.5 + 0.55 * w + speck * 0.6))
+            elif pattern == "table":
+                ring = math.sin(2.0 * math.pi * (4 * math.hypot(u - 0.5, v - 0.5)) + ph1)
+                ripple = 0.5 * math.sin(2.0 * math.pi * (5 * u - 3 * v) + ph2)
+                mix = max(0.0, min(1.0, 0.45 + 0.35 * ring + 0.25 * ripple + speck))
+            else:
+                mottle = 0.5 + 0.35 * math.sin(2.0 * math.pi * (3 * u + 2 * v) + ph1)
+                mottle += 0.20 * math.cos(2.0 * math.pi * (5 * u - 4 * v) + ph2)
+                mix = max(0.0, min(1.0, mottle + speck))
+            shade = max(0.70, min(1.22, 0.96 + speck))
+            r = max(0, min(255, int(255.0 * shade * (base_rgb[0] * (1.0 - mix) + accent_rgb[0] * mix))))
+            g = max(0, min(255, int(255.0 * shade * (base_rgb[1] * (1.0 - mix) + accent_rgb[1] * mix))))
+            b = max(0, min(255, int(255.0 * shade * (base_rgb[2] * (1.0 - mix) + accent_rgb[2] * mix))))
+            rows.extend((r, g, b))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    idat = zlib.compress(bytes(rows), level=9)
+    path.write_bytes(b"".join([
+        b"\x89PNG\r\n\x1a\n",
+        _png_chunk(b"IHDR", ihdr),
+        _png_chunk(b"IDAT", idat),
+        _png_chunk(b"IEND", b""),
+    ]))
+
+
+def _orthonormal_frame(axis: Vec3) -> tuple[Vec3, Vec3]:
+    ax = _norm(axis)
+    ref = (1.0, 0.0, 0.0) if abs(ax[0]) < 0.8 else (0.0, 1.0, 0.0)
+    u = _norm(_cross(ax, ref))
+    v = _norm(_cross(ax, u))
+    return u, v
+
+
+def _add_tapered_limb(
+    verts: list[Vec3], faces: list[Tri],
+    p0: Vec3, p1: Vec3, r0: float, r1: float, sides: int = 5,
+) -> None:
+    """Append a closed tapered polygonal limb from ``p0`` to ``p1``."""
+    d = _sub(p1, p0)
+    u, v = _orthonormal_frame(d)
+    base = len(verts)
+    for k in range(sides):
+        a = 2.0 * math.pi * k / sides
+        ca, sa = math.cos(a), math.sin(a)
+        ox = u[0] * ca + v[0] * sa
+        oy = u[1] * ca + v[1] * sa
+        oz = u[2] * ca + v[2] * sa
+        verts.append((p0[0] + r0 * ox, p0[1] + r0 * oy, p0[2] + r0 * oz))
+        verts.append((p1[0] + r1 * ox, p1[1] + r1 * oy, p1[2] + r1 * oz))
+    c0_idx = len(verts)
+    verts.append(p0)
+    c1_idx = len(verts)
+    verts.append(p1)
+    for k in range(sides):
+        kn = (k + 1) % sides
+        b0, t0 = base + 2 * k, base + 2 * k + 1
+        b1, t1 = base + 2 * kn, base + 2 * kn + 1
+        faces.append((b0, b1, t1))
+        faces.append((b0, t1, t0))
+        faces.append((c0_idx, b1, b0))
+        faces.append((c1_idx, t0, t1))
+
+
+def _ground_and_center(verts: list[Vec3]) -> list[Vec3]:
+    xs = [v[0] for v in verts]
+    ys = [v[1] for v in verts]
+    zs = [v[2] for v in verts]
+    cx = 0.5 * (min(xs) + max(xs))
+    cy = 0.5 * (min(ys) + max(ys))
+    zmin = min(zs)
+    return [(x - cx, y - cy, z - zmin) for x, y, z in verts]
+
+
+def _build_coral_staghorn_mesh(seed: int = 501) -> tuple[list[Vec3], list[Tri]]:
+    rng = random.Random(seed)
+    verts: list[Vec3] = []
+    faces: list[Tri] = []
+    # Low holdfast mound at base
+    _add_tapered_limb(verts, faces, (0.0, 0.0, 0.0), (0.0, 0.0, 0.14), 0.24, 0.16, sides=7)
+    n_branches = 8
+    for i in range(n_branches):
+        ang = (2.0 * math.pi * i / n_branches) + rng.uniform(-0.22, 0.22)
+        tilt = rng.uniform(0.35, 0.85)
+        len1 = rng.uniform(0.28, 0.42)
+        dx, dy, dz = math.sin(tilt) * math.cos(ang), math.sin(tilt) * math.sin(ang), math.cos(tilt)
+        p0 = (0.08 * math.cos(ang), 0.08 * math.sin(ang), 0.10)
+        p1 = (p0[0] + len1 * dx, p0[1] + len1 * dy, p0[2] + len1 * dz)
+        _add_tapered_limb(verts, faces, p0, p1, 0.068, 0.044, sides=5)
+        # Main upward curve
+        ang2 = ang + rng.uniform(-0.35, 0.35)
+        tilt2 = max(0.15, tilt - rng.uniform(0.10, 0.35))
+        len2 = rng.uniform(0.24, 0.36)
+        p2 = (
+            p1[0] + len2 * math.sin(tilt2) * math.cos(ang2),
+            p1[1] + len2 * math.sin(tilt2) * math.sin(ang2),
+            p1[2] + len2 * math.cos(tilt2),
+        )
+        _add_tapered_limb(verts, faces, p1, p2, 0.044, 0.022, sides=5)
+        # Forked secondary tip on alternate branches
+        if i % 2 == 0:
+            ang3 = ang + rng.uniform(0.45, 0.85) * (1 if i % 4 == 0 else -1)
+            p3 = (
+                p1[0] + 0.24 * math.sin(tilt + 0.2) * math.cos(ang3),
+                p1[1] + 0.24 * math.sin(tilt + 0.2) * math.sin(ang3),
+                p1[2] + 0.22 * math.cos(tilt + 0.1),
+            )
+            _add_tapered_limb(verts, faces, p1, p3, 0.036, 0.018, sides=4)
+    return _ground_and_center(verts), faces
+
+
+def _build_coral_table_mesh(seed: int = 502) -> tuple[list[Vec3], list[Tri]]:
+    rng = random.Random(seed)
+    verts: list[Vec3] = []
+    faces: list[Tri] = []
+    # Central reef stalk
+    _add_tapered_limb(verts, faces, (0.0, 0.0, 0.0), (0.0, 0.0, 0.36), 0.22, 0.14, sides=7)
+    shelves = [
+        ((0.0, 0.0, 0.28), 0.62, 0.08),
+        ((0.20, -0.15, 0.42), 0.48, 0.07),
+        ((-0.18, 0.18, 0.53), 0.36, 0.06),
+    ]
+    sides = 12
+    for center, radius, thick in shelves:
+        cx, cy, cz = center
+        base = len(verts)
+        for k in range(sides):
+            a = 2.0 * math.pi * k / sides
+            ruffle = 1.0 + 0.16 * math.sin(3 * a + cz * 7.0) + rng.uniform(-0.06, 0.06)
+            wobble_z = 0.035 * math.cos(2 * a + cz * 5.0)
+            rr = radius * ruffle
+            x = cx + rr * math.cos(a)
+            y = cy + rr * math.sin(a)
+            verts.append((x, y, cz + wobble_z))
+            verts.append((x * 0.96 + cx * 0.04, y * 0.96 + cy * 0.04, cz + thick + wobble_z))
+        cb, ct = len(verts), len(verts) + 1
+        verts.append((cx, cy, cz - 0.02))
+        verts.append((cx, cy, cz + thick + 0.03))
+        for k in range(sides):
+            kn = (k + 1) % sides
+            b0, t0 = base + 2 * k, base + 2 * k + 1
+            b1, t1 = base + 2 * kn, base + 2 * kn + 1
+            faces.extend([(b0, b1, t1), (b0, t1, t0), (cb, b1, b0), (ct, t0, t1)])
+    return _ground_and_center(verts), faces
+
+
+def _build_coral_brain_mesh(seed: int = 503) -> tuple[list[Vec3], list[Tri]]:
+    rng = random.Random(seed)
+    verts, faces = _icosphere(subdivisions=2)
+    ph1 = rng.uniform(0.0, 2.0 * math.pi)
+    ph2 = rng.uniform(0.0, 2.0 * math.pi)
+    sculpted: list[Vec3] = []
+    for vx, vy, vz in verts:
+        meander = math.sin(7.0 * vx + 1.8 * math.sin(5.0 * vy + ph1)) * math.cos(6.5 * vy + 1.4 * math.cos(4.5 * vx + ph2))
+        r = 1.0 + 0.09 * meander + 0.05 * math.sin(4.0 * vx - 3.5 * vy + ph1)
+        pz = vz * r * 0.72
+        if pz < -0.18:
+            pz = -0.18 + 0.15 * (pz + 0.18)
+        sculpted.append((vx * r * 0.54, vy * r * 0.48, pz * 0.56))
+    return _ground_and_center(sculpted), faces
+
+
+def build_coral_model(
+    training_dir: Path,
+    name: str,
+    verts: list[Vec3],
+    faces: list[Tri],
+    seed: int,
+    base_rgb: tuple[float, float, float],
+    accent_rgb: tuple[float, float, float],
+    pattern: str,
+) -> None:
+    mdir = training_dir / name
+    write_obj(mdir / "meshes" / f"{name}.obj", verts, faces, name, smooth=False, write_uvs=True)
+    _write_coral_albedo_png(mdir / "materials" / f"{name}_albedo.png", seed, base_rgb, accent_rgb, pattern)
+    write_model_config(
+        mdir,
+        name,
+        f"Lightweight offline procedural coral reef colony ({name}).",
+    )
+    sdf = f"""<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="{name}">
+    <static>true</static>
+    <link name="link">
+      <visual name="{name}_visual">
+        <geometry>
+          <mesh>
+            <uri>meshes/{name}.obj</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.85 0.85 0.85 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>materials/{name}_albedo.png</albedo_map>
+              <roughness>0.88</roughness>
+              <metalness>0.02</metalness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>
+"""
+    (mdir / "model.sdf").write_text(sdf, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 def build_all_assets(training_dir: Path) -> None:
@@ -1015,6 +1251,22 @@ def build_all_assets(training_dir: Path) -> None:
     build_clump_weight_model(training_dir)
     build_inspection_marker_model(training_dir)
 
+    sh_v, sh_f = _build_coral_staghorn_mesh(seed=501)
+    build_coral_model(
+        training_dir, "coral_staghorn", sh_v, sh_f, seed=501,
+        base_rgb=(0.48, 0.24, 0.18), accent_rgb=(0.76, 0.52, 0.26), pattern="staghorn",
+    )
+    tb_v, tb_f = _build_coral_table_mesh(seed=502)
+    build_coral_model(
+        training_dir, "coral_table", tb_v, tb_f, seed=502,
+        base_rgb=(0.36, 0.34, 0.20), accent_rgb=(0.68, 0.56, 0.32), pattern="table",
+    )
+    br_v, br_f = _build_coral_brain_mesh(seed=503)
+    build_coral_model(
+        training_dir, "coral_brain", br_v, br_f, seed=503,
+        base_rgb=(0.32, 0.24, 0.30), accent_rgb=(0.62, 0.56, 0.26), pattern="brain",
+    )
+
 
 def main() -> int:
     default_out = Path(__file__).resolve().parents[1] / "models" / "training"
@@ -1029,7 +1281,7 @@ def main() -> int:
     build_all_assets(args.out_dir)
 
     total_bytes = sum(p.stat().st_size for p in args.out_dir.rglob("*") if p.is_file())
-    print(f"Built 7 training models in {args.out_dir} ({total_bytes / 1024:.1f} KB total)")
+    print(f"Built 10 training models in {args.out_dir} ({total_bytes / 1024:.1f} KB total)")
     return 0
 
 

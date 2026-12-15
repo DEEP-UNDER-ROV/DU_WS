@@ -33,6 +33,7 @@ import argparse
 import json
 import math
 import os
+import random
 import re
 import shutil
 import sys
@@ -1751,6 +1752,9 @@ def _world_sdf(cfg: TrainingConfig, models_root: Path, world_name: str,
             (rk["x"], rk["y"], rz, float(rk.get("roll", 0.0)),
              float(rk.get("pitch", 0.0)), rk["yaw"]),
             scale_val))
+    coral_sdf = _coral_reef_model_sdf(cfg, models_root, height_fn)
+    if coral_sdf:
+        parts.append(coral_sdf)
     for mk in cfg.markers:
         mz = mk["z"] + (height_fn(mk["x"], mk["y"]) if height_fn else 0.0)
         parts.append(_inline_training_model(
@@ -1838,6 +1842,146 @@ def _meta_dict(cfg: TrainingConfig, world_name: str, tether_pts) -> dict:
         "par_time_s": cfg.par_time_s,
         "max_time_s": cfg.max_time_s,
     }
+
+
+def _coral_reef_model_sdf(cfg: TrainingConfig, models_root: Path,
+                          height_fn: Any) -> str:
+    """Batch visual-only procedural coral colonies onto rocks and seabed ridges."""
+    species = ("coral_staghorn", "coral_table", "coral_brain")
+    assets: dict[str, tuple[str, str]] = {}
+    for sp_name in species:
+        mdir = models_root / "training" / sp_name
+        mesh_p = mdir / "meshes" / f"{sp_name}.obj"
+        tex_p = mdir / "materials" / f"{sp_name}_albedo.png"
+        if not mesh_p.is_file() or not tex_p.is_file():
+            return ""
+        assets[sp_name] = (
+            "file://" + str(mesh_p.resolve()),
+            "file://" + str(tex_p.resolve()),
+        )
+
+    rng = random.Random(
+        7300 + cfg.level * 131 + (17 if cfg.scale == "big" else 0)
+    )
+    is_big = cfg.scale == "big"
+    sx_spawn, sy_spawn, _ = cfg.spawn_pos
+    ship_obb = cfg.ship_obb
+    cable = cfg.cable_waypoints
+    markers = cfg.markers
+    clump_xy = cfg.clump_pose[:2] if cfg.clump_pose is not None else None
+
+    def _ok_coral_xy(x: float, y: float, min_spawn: float = 2.4,
+                     min_ship: float = 1.0) -> bool:
+        if math.hypot(x - sx_spawn, y - sy_spawn) <= min_spawn:
+            return False
+        if clump_xy is not None and math.hypot(x - clump_xy[0], y - clump_xy[1]) <= 2.0:
+            return False
+        if cable and point_to_polyline_distance_2d(x, y, cable) <= 1.4:
+            return False
+        if ship_obb is not None and point_to_obb_distance_2d(x, y, *ship_obb) <= min_ship:
+            return False
+        if any(math.hypot(x - m["x"], y - m["y"]) <= 1.2 for m in markers):
+            return False
+        return True
+
+    placements: list[tuple[str, float, float, float, float, float, float, float, float]] = []
+
+    # 1. Rock-attached reef colonies nestled around boulders
+    for rk in cfg.rock_placements:
+        if rng.random() > 0.75:
+            continue
+        n_col = 2 if rng.random() < 0.45 else 1
+        r_rk = max(0.5, float(rk.get("radius", 1.2)))
+        for _ in range(n_col):
+            ang = rng.uniform(0.0, 2.0 * math.pi)
+            off = r_rk * rng.uniform(0.55, 1.15)
+            cx = rk["x"] + off * math.cos(ang)
+            cy = rk["y"] + off * math.sin(ang)
+            if not _ok_coral_xy(cx, cy, min_spawn=2.2, min_ship=0.9):
+                continue
+            sp = rng.choice(species)
+            s_base = rng.uniform(0.60, 1.30) * (1.20 if is_big else 1.0)
+            placements.append((
+                sp, cx, cy,
+                SEABED_Z + (height_fn(cx, cy) if height_fn else 0.0) - 0.06,
+                rng.uniform(-0.16, 0.16), rng.uniform(-0.16, 0.16),
+                rng.uniform(0.0, 2.0 * math.pi),
+                s_base * rng.uniform(0.85, 1.18),
+                s_base * rng.uniform(0.82, 1.20),
+            ))
+
+    # 2. Seabed & wreck-apron coral gardens
+    target_garden = 75 if is_big else 45
+    if ship_obb is not None:
+        max_x = ship_obb[0] + ship_obb[2] + (16.0 if is_big else 11.0)
+    elif cfg.gates:
+        max_x = max(g["x"] for g in cfg.gates) + (15.0 if is_big else 10.0)
+    else:
+        max_x = 46.0 if is_big else 30.0
+    xmin = -14.0 if is_big else -9.5
+    ymax = 30.0 if is_big else 19.0
+
+    added = 0
+    attempts = 0
+    while added < target_garden and attempts < target_garden * 12:
+        attempts += 1
+        if ship_obb is not None and rng.random() < 0.30:
+            # Scatter near the wreck apron for reef-overgrown ship visuals
+            ang = rng.uniform(0.0, 2.0 * math.pi)
+            cx = ship_obb[0] + (ship_obb[2] + rng.uniform(1.4, 5.5)) * math.cos(ang)
+            cy = ship_obb[1] + (ship_obb[3] + rng.uniform(1.4, 5.0)) * math.sin(ang)
+        else:
+            cx = rng.uniform(xmin, max_x)
+            cy = rng.uniform(-ymax, ymax)
+        if not _ok_coral_xy(cx, cy, min_spawn=2.6, min_ship=1.1):
+            continue
+        sp = rng.choice(species)
+        s_base = rng.uniform(0.60, 1.35) * (1.22 if is_big else 1.0)
+        placements.append((
+            sp, cx, cy,
+            SEABED_Z + (height_fn(cx, cy) if height_fn else 0.0) - 0.06,
+            rng.uniform(-0.18, 0.18), rng.uniform(-0.18, 0.18),
+            rng.uniform(0.0, 2.0 * math.pi),
+            s_base * rng.uniform(0.85, 1.18),
+            s_base * rng.uniform(0.80, 1.25),
+        ))
+        added += 1
+
+    vis_blocks: list[str] = []
+    for idx, (sp, cx, cy, cz, roll, pitch, yaw, sxy, sz) in enumerate(placements):
+        mesh_uri, albedo_uri = assets[sp]
+        vis_blocks.append(f"""\
+    <visual name="{sp}_{idx}">
+      <pose>{_vec(cx, cy, cz, roll, pitch, yaw)}</pose>
+      <geometry>
+        <mesh>
+          <uri>{mesh_uri}</uri>
+          <scale>{_vec(sxy, sxy, sz)}</scale>
+        </mesh>
+      </geometry>
+      <material>
+        <ambient>0.85 0.85 0.85 1</ambient>
+        <diffuse>1 1 1 1</diffuse>
+        <specular>0.04 0.04 0.04 1</specular>
+        <pbr>
+          <metal>
+            <albedo_map>{albedo_uri}</albedo_map>
+            <roughness>0.88</roughness>
+            <metalness>0.02</metalness>
+          </metal>
+        </pbr>
+      </material>
+    </visual>""")
+    if not vis_blocks:
+        return ""
+    body = "\n".join(vis_blocks)
+    return f"""\
+<model name="coral_reef_flora">
+  <static>true</static>
+  <link name="link">
+{body}
+  </link>
+</model>"""
 
 
 def generate_world_bundle(cfg: TrainingConfig, out_dir: Path,

@@ -22,6 +22,9 @@ EXPECTED_TRAINING_MODELS = (
     "sunken_ship",
     "clump_weight",
     "inspection_marker",
+    "coral_staghorn",
+    "coral_table",
+    "coral_brain",
 )
 
 EXPECTED_ROCK_DIAMETERS = {
@@ -142,6 +145,15 @@ def test_training_models_valid_offline_and_under_size_budget():
             f"rock_arch collision {col_name} blocks swim-through opening: "
             f"y=[{y_lo:.2f},{y_hi:.2f}], z=[{z_lo:.2f},{z_hi:.2f}]"
         )
+
+    # Verify coral meshes are grounded (z >= 0) and centered in XY.
+    for coral_name in ("coral_staghorn", "coral_table", "coral_brain"):
+        obj_path = TRAINING_DIR / coral_name / "meshes" / f"{coral_name}.obj"
+        mins, maxs = _parse_obj_bounds([obj_path])
+        assert maxs[0] - mins[0] > 0.6 and maxs[1] - mins[1] > 0.6
+        assert abs(0.5 * (mins[0] + maxs[0])) < 0.25
+        assert abs(0.5 * (mins[1] + maxs[1])) < 0.25
+        assert -1e-4 <= mins[2] <= 0.05
 
     # Verify clump_weight is a 1.0 x 1.0 x 0.5 m box centered at origin.
     clump_sdf = ET.parse(TRAINING_DIR / "clump_weight" / "model.sdf").getroot()
