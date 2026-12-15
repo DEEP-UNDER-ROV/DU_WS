@@ -64,13 +64,16 @@ Build the sub target:
 
 ### 4. Build
 
-**Simulation-only build** (recommended if you do not need `orb_slam3_vendor` or have not built `Pangolin` / `ORB-SLAM3`):
+**Simulation-only build** (`rov_sim` builds the vendored `ArduPilotPlugin` directly; recommended if you do not need `orb_slam3_vendor` / `Pangolin` or do not have `libapriltag-dev` installed):
 
 ```bash
 cd ~/DU_WS
-colcon build --packages-select ardupilot_gazebo rov_mavros rov_sim rov_bringup
+colcon build --packages-select rov_mavros rov_sim rov_bringup \
+  --packages-ignore apriltag_msgs apriltag_ros rov_vision
 source install/setup.bash   # or setup.zsh
 ```
+
+If ArduSub SITL is already built, append `--cmake-args -DBUILD_ARDUSUB_SITL=OFF` to skip re-running `waf` during fast rebuilds.
 
 **Full workspace build** (also compiles `Pangolin` and `ORB-SLAM3` through `orb_slam3_vendor`, which takes longer and uses more RAM):
 
@@ -132,11 +135,13 @@ config/
 
 ### Prerequisites
 
-Install runtime dependencies (GStreamer `x264enc`, PyGObject, OpenCV, NumPy, `pymavlink`) via `./setup.sh`, then build the simulation packages (`ardupilot_gazebo` provides the Gazebo SITL plugin):
+Install runtime dependencies (GStreamer `x264enc`, PyGObject, OpenCV, NumPy, `pymavlink`) via `./setup.sh`, then build the simulation packages (`rov_sim` builds the vendored `ArduPilotPlugin` directly; append `--cmake-args -DBUILD_ARDUSUB_SITL=OFF` on rebuilds once SITL is already built):
 
 ```bash
 ./setup.sh
-colcon build --packages-select ardupilot_gazebo rov_mavros rov_sim rov_bringup
+colcon build --packages-select rov_mavros rov_sim rov_bringup \
+  --packages-ignore apriltag_msgs apriltag_ros rov_vision \
+  --cmake-args -DBUILD_ARDUSUB_SITL=OFF
 source install/setup.bash   # or setup.zsh
 ```
 
@@ -255,7 +260,7 @@ ros2 launch rov_bringup pilot_training.launch.xml --show-args
 - **Hardware tuning:** Default `L3`/`L4` with `tether_links:=30` runs around `0.63×` real-time headless on an 8-core laptop (Ryzen 7 PRO 6850U); pass `tether_links:=20`, `gui_mode:=headless` (fly via QGC), or `terrain:=flat` for higher RTF.
 - **Troubleshooting:**
   - **`gz sim` exits `255`:** prepend `/usr/share/gz` to `GZ_CONFIG_PATH`.
-  - **Full `colcon build` fails on `orb_slam3_vendor` / `Pangolin`:** build only the simulation stack with `colcon build --packages-select ardupilot_gazebo rov_mavros rov_sim rov_bringup`.
+  - **Full `colcon build` fails on `orb_slam3_vendor` / `Pangolin` or `rov_bringup` complains about missing `apriltag_msgs` / `apriltag_ros` / `rov_vision`:** build only the simulation stack with `colcon build --packages-select rov_mavros rov_sim rov_bringup --packages-ignore apriltag_msgs apriltag_ros rov_vision --cmake-args -DBUILD_ARDUSUB_SITL=OFF`.
   - **`mavros_node` `egm96-5.pgm` error:** install GeographicLib geoids (`sudo /opt/ros/jazzy/lib/mavros/install_geographiclib_dataset.sh`).
   - **`mavros_node` `AUTOPILOT_VERSION` / `unicast request timeout`:** pass `use_sim:=true` to `rov.launch.xml`, ensure ArduSub SITL is running, and point QGC to UDP `19555` when MAVROS owns `14550`.
   - **`ship_model:=fuel` or `terrain:=fuel` cache-not-found error:** use the default `ship_model:=local` or cache `OceanFloorShipwreck` under `~/.gz/fuel` first.
