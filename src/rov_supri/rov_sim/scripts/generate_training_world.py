@@ -964,7 +964,12 @@ def _terrain_context(cfg: TrainingConfig,
 
 
 def _pad_clearance(x: float, y: float, ctx: dict) -> float:
-    """Return normalized [0..1] blend factor: 0 inside protected flat pads, 1 outside."""
+    """Return normalized [0..1] blend factor: 0 inside protected flat pads, 1 outside.
+
+    Keeps spawn, clump weight, tether corridor, and the ship hull footprint
+    at ``z = 0``, while tightening the wreck's outer apron so seabed contours
+    rise inside the ``1.5-6.0 m`` orbit inspection band.
+    """
     sx, sy = ctx["spawn_xy"]
     clear = _smoothstep(3.2, 6.2, math.hypot(x - sx, y - sy))
     if ctx["clump_xy"] is not None:
@@ -975,29 +980,49 @@ def _pad_clearance(x: float, y: float, ctx: dict) -> float:
         clear = min(clear, _smoothstep(2.5, 5.0, d_tet))
     if ctx["ship_obb"] is not None:
         d_ship = point_to_obb_distance_2d(x, y, *ctx["ship_obb"])
-        clear = min(clear, _smoothstep(3.0, 6.5, d_ship))
+        if ctx["intensity"] == "aggressive":
+            clear = min(clear, _smoothstep(0.6, 2.0, d_ship))
+        else:
+            clear = min(clear, _smoothstep(1.0, 3.0, d_ship))
     return clear
 
 
-def _contour_height_at(x: float, y: float, ctx: dict) -> float:
-    """Analytical seabed height offset >= 0 m above SEABED_Z."""
+def _interior_relief_at(x: float, y: float, ctx: dict,
+                        rim_mask: float | None = None) -> float:
+    """Interior contoured dunes/ridges (and around-ship orbital relief)."""
     pad_mask = _pad_clearance(x, y, ctx)
-    xmin, xmax, ymin, ymax = ctx["arena_box"]
-    d_arena = _rect_distance(x, y, xmin, xmax, ymin, ymax)
-    rim_mask = _smoothstep(2.0, 26.0, d_arena)
+    if rim_mask is None:
+        xmin, xmax, ymin, ymax = ctx["arena_box"]
+        d_arena = _rect_distance(x, y, xmin, xmax, ymin, ymax)
+        rim_mask = _smoothstep(2.0, 26.0, d_arena)
 
-    # Multi-frequency interior contours (dunes or aggressive transverse ridges)
     if ctx["intensity"] == "aggressive":
         ridge = 1.0 - abs(math.sin(0.28 * x + 0.14 * math.sin(0.22 * y)))
         cross = 0.5 + 0.5 * math.cos(0.19 * y - 0.11 * x)
         mound = 0.5 + 0.5 * math.sin(0.36 * x - 0.31 * y)
         interior_raw = 2.6 * (0.55 * ridge + 0.45 * cross) + 1.0 * mound
+        if ctx["ship_obb"] is not None:
+            scx, scy = ctx["ship_obb"][0], ctx["ship_obb"][1]
+            d_ship = point_to_obb_distance_2d(x, y, *ctx["ship_obb"])
+            orbit_band = _smoothstep(0.8, 2.2, d_ship) * (1.0 - _smoothstep(6.5, 11.5, d_ship))
+            ang = math.atan2(y - scy, x - scx)
+            lobe = 0.5 + 0.5 * math.sin(4.0 * ang + 0.35 * d_ship)
+            wave = 0.5 + 0.5 * math.cos(0.75 * d_ship - 2.0 * ang)
+            interior_raw += orbit_band * (1.4 * lobe + 1.0 * wave)
     else:
         w1 = 0.5 + 0.5 * math.sin(0.16 * x + 0.12 * y)
         w2 = 0.5 + 0.5 * math.cos(0.27 * x - 0.21 * y)
         interior_raw = 0.80 * w1 + 0.45 * w2  # 0..1.25 m gentle dunes
 
-    interior = pad_mask * (1.0 - 0.6 * rim_mask) * interior_raw
+    return max(0.0, pad_mask * (1.0 - 0.6 * rim_mask) * interior_raw)
+
+
+def _contour_height_at(x: float, y: float, ctx: dict) -> float:
+    """Analytical seabed height offset >= 0 m above SEABED_Z."""
+    xmin, xmax, ymin, ymax = ctx["arena_box"]
+    d_arena = _rect_distance(x, y, xmin, xmax, ymin, ymax)
+    rim_mask = _smoothstep(2.0, 26.0, d_arena)
+    interior = _interior_relief_at(x, y, ctx, rim_mask=rim_mask)
 
     # Surrounding 10-18 m volcanic/canyon underwater mountains
     r1 = 1.0 - abs(math.sin(0.065 * x + 0.048 * y + 0.7 * math.cos(0.04 * x - 0.05 * y)))
@@ -1307,10 +1332,44 @@ def _extract_fuel_terrain_cache(fuel_model_dir: Path,
     return g_obj, r_obj
 
 
+def _build_tri_height_fn(verts: list[Vec3], tris_idx: list[tuple[int, int, int]]):
+    """Build a fast spatial-hashed barycentric ground height query ``(x, y) -> z``."""
+    cell = 4.0
+    buckets: dict[tuple[int, int], list[int]] = {}
+    for ti, (i0, i1, i2) in enumerate(tris_idx):
+        p0, p1, p2 = verts[i0], verts[i1], verts[i2]
+        x0 = math.floor(min(p0[0], p1[0], p2[0]) / cell)
+        x1 = math.floor(max(p0[0], p1[0], p2[0]) / cell)
+        y0 = math.floor(min(p0[1], p1[1], p2[1]) / cell)
+        y1 = math.floor(max(p0[1], p1[1], p2[1]) / cell)
+        for cx in range(x0, x1 + 1):
+            for cy in range(y0, y1 + 1):
+                buckets.setdefault((cx, cy), []).append(ti)
+
+    def query(x: float, y: float) -> float:
+        key = (math.floor(x / cell), math.floor(y / cell))
+        for ti in buckets.get(key, ()):
+            i0, i1, i2 = tris_idx[ti]
+            ax, ay, az = verts[i0]
+            bx, by, bz = verts[i1]
+            cx, cy, cz = verts[i2]
+            denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(denom) < 1e-10:
+                continue
+            w0 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / denom
+            w1 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / denom
+            w2 = 1.0 - w0 - w1
+            if w0 >= -1e-4 and w1 >= -1e-4 and w2 >= -1e-4:
+                return max(0.0, w0 * az + w1 * bz + w2 * cz)
+        return 0.0
+
+    return query
+
+
 def _prepare_fuel_terrain_objs(cfg: TrainingConfig, tether_pts: list[Vec3] | None,
                                fuel_model_dir: Path,
-                               out_dir: Path) -> tuple[Path, Path | None]:
-    """Translate Fuel terrain to course center and clear active course pads."""
+                               out_dir: Path) -> tuple[Path, Path | None, object]:
+    """Translate Fuel terrain to course center, apply terrain_intensity, and clear pads."""
     cache_dir = Path(os.environ.get("XDG_CACHE_HOME",
                                     str(Path.home() / ".cache"))) / "rov_sim"
     g_cache, r_cache = _extract_fuel_terrain_cache(fuel_model_dir, cache_dir)
@@ -1324,52 +1383,95 @@ def _prepare_fuel_terrain_objs(cfg: TrainingConfig, tether_pts: list[Vec3] | Non
     cable_xy = list(cfg.cable_waypoints)
     gate_xy = [(g["x"], g["y"]) for g in cfg.gates]
     rock_xy = [(rk["x"], rk["y"], float(rk.get("radius", 1.5))) for rk in cfg.rock_placements]
-
-    def course_clearance(x: float, y: float) -> float:
-        d = _smoothstep(3.5, 9.0, math.hypot(x - ctx["spawn_xy"][0], y - ctx["spawn_xy"][1]))
-        if ctx["clump_xy"] is not None:
-            d = min(d, _smoothstep(3.0, 8.0, math.hypot(x - ctx["clump_xy"][0], y - ctx["clump_xy"][1])))
-        if ctx["tether_xy"]:
-            d = min(d, _smoothstep(3.0, 8.0, point_to_polyline_distance_2d(x, y, ctx["tether_xy"])))
-        if cable_xy:
-            d = min(d, _smoothstep(4.0, 10.0, point_to_polyline_distance_2d(x, y, cable_xy)))
-        for gx, gy in gate_xy:
-            d = min(d, _smoothstep(4.0, 9.5, math.hypot(x - gx, y - gy)))
-        if ctx["ship_obb"] is not None:
-            d = min(d, _smoothstep(4.5, 11.0, point_to_obb_distance_2d(x, y, *ctx["ship_obb"])))
-        for rx, ry, rr in rock_xy:
-            d = min(d, _smoothstep(rr + 2.5, rr + 8.0, math.hypot(x - rx, y - ry)))
-        return d
+    ship_rock_min = 3.5 if cfg.terrain_intensity == "aggressive" else 4.5
 
     def rock_inside_course(x: float, y: float) -> bool:
-        if math.hypot(x - ctx["spawn_xy"][0], y - ctx["spawn_xy"][1]) < 6.0:
+        if math.hypot(x - ctx["spawn_xy"][0], y - ctx["spawn_xy"][1]) < 5.5:
             return True
-        if ctx["clump_xy"] and math.hypot(x - ctx["clump_xy"][0], y - ctx["clump_xy"][1]) < 5.0:
+        if ctx["clump_xy"] and math.hypot(x - ctx["clump_xy"][0], y - ctx["clump_xy"][1]) < 4.5:
             return True
-        if ctx["tether_xy"] and point_to_polyline_distance_2d(x, y, ctx["tether_xy"]) < 5.0:
+        if ctx["tether_xy"] and point_to_polyline_distance_2d(x, y, ctx["tether_xy"]) < 4.5:
             return True
-        if cable_xy and point_to_polyline_distance_2d(x, y, cable_xy) < 6.0:
+        if cable_xy and point_to_polyline_distance_2d(x, y, cable_xy) < 4.5:
             return True
-        if any(math.hypot(x - gx, y - gy) < 6.0 for gx, gy in gate_xy):
+        if any(math.hypot(x - gx, y - gy) < 4.5 for gx, gy in gate_xy):
             return True
-        if ctx["ship_obb"] and point_to_obb_distance_2d(x, y, *ctx["ship_obb"]) < 7.0:
+        if ctx["ship_obb"] and point_to_obb_distance_2d(x, y, *ctx["ship_obb"]) < ship_rock_min:
             return True
-        if any(math.hypot(x - rx, y - ry) < rr + 3.0 for rx, ry, rr in rock_xy):
+        if any(math.hypot(x - rx, y - ry) < rr + 1.5 for rx, ry, rr in rock_xy):
             return True
         return False
 
-    g_out = out_dir / "fuel_ground.obj"
-    g_lines: list[str] = []
+    g_verts: list[Vec3] = []
+    g_uvs: list[str] = []
+    g_faces: list[tuple[tuple[int, int, int], tuple[str, str, str]]] = []
     for ln in g_cache.read_text(encoding="utf-8").splitlines():
         if ln.startswith("v "):
             _, sx, sy, sz = ln.split()
             wx = float(sx) + ox
             wy = float(sy) + oy
-            wz = max(0.0, float(sz) * course_clearance(wx, wy))
-            g_lines.append(f"v {wx:.4f} {wy:.4f} {wz:.4f}")
+            pad_mask = _pad_clearance(wx, wy, ctx)
+            base_z = max(0.0, float(sz)) * pad_mask
+            if cfg.terrain_intensity == "aggressive":
+                wz = max(0.0, 1.35 * base_z + _interior_relief_at(wx, wy, ctx))
+            else:
+                wz = base_z
+            g_verts.append((wx, wy, wz))
+        elif ln.startswith("vt "):
+            g_uvs.append(ln)
+        elif ln.startswith("f "):
+            toks = ln.split()[1:4]
+            vi = (
+                int(toks[0].split("/")[0]) - 1,
+                int(toks[1].split("/")[0]) - 1,
+                int(toks[2].split("/")[0]) - 1,
+            )
+            uvt = (
+                toks[0].split("/")[1] if "/" in toks[0] else "",
+                toks[1].split("/")[1] if "/" in toks[1] else "",
+                toks[2].split("/")[1] if "/" in toks[2] else "",
+            )
+            g_faces.append((vi, uvt))
+
+    # Recompute smooth vertex normals matching deformed heights
+    nx_acc = [0.0] * len(g_verts)
+    ny_acc = [0.0] * len(g_verts)
+    nz_acc = [0.0] * len(g_verts)
+    for (i0, i1, i2), _ in g_faces:
+        ax, ay, az = g_verts[i0]
+        bx, by, bz = g_verts[i1]
+        cx, cy, cz = g_verts[i2]
+        ux, uy, uz = bx - ax, by - ay, bz - az
+        vx, vy, vz = cx - ax, cy - ay, cz - az
+        fx = uy * vz - uz * vy
+        fy = uz * vx - ux * vz
+        fz = ux * vy - uy * vx
+        for idx_v in (i0, i1, i2):
+            nx_acc[idx_v] += fx
+            ny_acc[idx_v] += fy
+            nz_acc[idx_v] += fz
+
+    g_out = out_dir / "fuel_ground.obj"
+    g_lines = ["o FuelGround"]
+    g_lines.extend(f"v {x:.4f} {y:.4f} {z:.4f}" for x, y, z in g_verts)
+    g_lines.extend(g_uvs)
+    for idx_v in range(len(g_verts)):
+        nx, ny, nz = nx_acc[idx_v], ny_acc[idx_v], nz_acc[idx_v]
+        nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if nlen < 1e-9:
+            g_lines.append("vn 0.00000 0.00000 1.00000")
         else:
-            g_lines.append(ln)
+            g_lines.append(f"vn {nx / nlen:.5f} {ny / nlen:.5f} {nz / nlen:.5f}")
+    has_uv = len(g_uvs) > 0
+    for (i0, i1, i2), (u0, u1, u2) in g_faces:
+        v0, v1, v2 = i0 + 1, i1 + 1, i2 + 1
+        if has_uv and u0 and u1 and u2:
+            g_lines.append(f"f {v0}/{u0}/{v0} {v1}/{u1}/{v1} {v2}/{u2}/{v2}")
+        else:
+            g_lines.append(f"f {v0}//{v0} {v1}//{v1} {v2}//{v2}")
     g_out.write_text("\n".join(g_lines) + "\n", encoding="utf-8")
+
+    ground_height_fn = _build_tri_height_fn(g_verts, [vi for vi, _ in g_faces])
 
     r_out = out_dir / "fuel_rock.obj"
     r_lines: list[str] = []
@@ -1392,21 +1494,22 @@ def _prepare_fuel_terrain_objs(cfg: TrainingConfig, tether_pts: list[Vec3] | Non
             r_lines.append(ln)
     if has_faces:
         r_out.write_text("\n".join(r_lines) + "\n", encoding="utf-8")
-        return g_out, r_out
-    return g_out, None
+        return g_out, r_out, ground_height_fn
+    return g_out, None, ground_height_fn
 
 
 def _seafloor_model_sdf(cfg: TrainingConfig, models_root: Path,
                         tether_pts: list[Vec3] | None, out_dir: Path,
                         extent: tuple[float, float, float, float],
-                        tile: float = 25.0) -> str:
+                        tile: float = 25.0) -> tuple[str, object | None]:
     """Seabed + mountain terrain SDF under canonical model ``sand_heightmap``."""
     tex = "file://" + str((models_root / SAND_TEXTURE).resolve())
     normal = "file://" + str((models_root / "sand_heightmap/materials/flat_normal.png").resolve())
 
     if cfg.terrain == "contour":
+        t_ctx = _terrain_context(cfg, tether_pts)
         objs = _generate_contour_terrain_objs(cfg, tether_pts, out_dir, extent)
-        return f"""\
+        sdf = f"""\
 <model name="sand_heightmap">
   <static>true</static>
   <pose>0 0 {_f(SEABED_Z)} 0 0 0</pose>
@@ -1437,6 +1540,7 @@ def _seafloor_model_sdf(cfg: TrainingConfig, models_root: Path,
     </visual>
   </link>
 </model>"""
+        return sdf, (lambda x, y: _contour_height_at(x, y, t_ctx))
 
     if cfg.terrain == "fuel":
         fdir = _find_local_fuel_ship_dir()
@@ -1445,7 +1549,8 @@ def _seafloor_model_sdf(cfg: TrainingConfig, models_root: Path,
                 "Local OceanFloorShipwreck cache not found under ~/.gz/fuel; "
                 "use terrain:=contour (default) or cache OceanFloorShipwreck first."
             )
-        g_obj, r_obj = _prepare_fuel_terrain_objs(cfg, tether_pts, fdir, out_dir)
+        g_obj, r_obj, ground_height_fn = _prepare_fuel_terrain_objs(
+            cfg, tether_pts, fdir, out_dir)
         tex_dir = (fdir / "materials" / "textures").resolve()
 
         def pbr_tags(maps: tuple[tuple[str, str], ...]) -> str:
@@ -1482,7 +1587,7 @@ def _seafloor_model_sdf(cfg: TrainingConfig, models_root: Path,
         {r_pbr}
       </material>
     </visual>"""
-        return f"""\
+        sdf = f"""\
 <model name="sand_heightmap">
   <static>true</static>
   <pose>0 0 {_f(SEABED_Z)} 0 0 0</pose>
@@ -1504,6 +1609,7 @@ def _seafloor_model_sdf(cfg: TrainingConfig, models_root: Path,
     </visual>{rock_blocks}
   </link>
 </model>"""
+        return sdf, ground_height_fn
 
     # flat plane (terrain == "flat")
     xmin, xmax, ymin, ymax = extent
@@ -1529,7 +1635,7 @@ def _seafloor_model_sdf(cfg: TrainingConfig, models_root: Path,
   </material>
 </visual>""")
     body = "\n".join(vis)
-    return f"""\
+    sdf = f"""\
 <model name="sand_heightmap">
   <static>true</static>
   <pose>0 0 {_f(SEABED_Z)} 0 0 0</pose>
@@ -1540,6 +1646,7 @@ def _seafloor_model_sdf(cfg: TrainingConfig, models_root: Path,
 {_indent(body, 4)}
   </link>
 </model>"""
+    return sdf, None
 
 
 # --------------------------------------------------------------------------
@@ -1603,11 +1710,9 @@ def _world_sdf(cfg: TrainingConfig, models_root: Path, world_name: str,
                        'name="gz::sim::systems::ParticleEmitter"/>')
 
     parts: list[str] = []
-    parts.append(_seafloor_model_sdf(
-        cfg, models_root, tether_pts, out_dir, _layout_extent(cfg, tether_pts)))
-
-    t_ctx = _terrain_context(cfg, tether_pts) if cfg.terrain == "contour" else None
-    height_fn = (lambda x, y: _contour_height_at(x, y, t_ctx)) if t_ctx else None
+    seafloor_sdf, height_fn = _seafloor_model_sdf(
+        cfg, models_root, tether_pts, out_dir, _layout_extent(cfg, tether_pts))
+    parts.append(seafloor_sdf)
 
     if cfg.ship_pose is not None:
         if cfg.ship_model == "fuel":

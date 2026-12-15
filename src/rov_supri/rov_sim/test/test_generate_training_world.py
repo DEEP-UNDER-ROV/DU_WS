@@ -434,9 +434,25 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
     ):
         (tex_dir / fn).write_bytes(b"PNG")
 
+    # Subdivided Ground grid across [-40, 40] so vertices fall inside the ship orbit band
+    g_xs = [-40.0 + 16.0 * i for i in range(6)]
+    g_ys = [-40.0 + 16.0 * j for j in range(6)]
+    g_pos = []
+    for gx in g_xs:
+        for gy in g_ys:
+            g_pos.extend([f"{gx:.1f}", f"{gy:.1f}", f"{max(0.0, 0.04 * (gx + gy)):.2f}"])
+    g_tris = []
+    for i in range(5):
+        for j in range(5):
+            a = i * 6 + j
+            b = (i + 1) * 6 + j
+            c = (i + 1) * 6 + (j + 1)
+            d = i * 6 + (j + 1)
+            g_tris.extend([a, 0, 0, b, 0, 1, c, 0, 2, a, 0, 0, c, 0, 2, d, 0, 1])
+
     dae = fake_ver / "meshes" / "underwaterworld.dae"
     dae.write_text(
-        """<?xml version="1.0" encoding="utf-8"?>
+        f"""<?xml version="1.0" encoding="utf-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
   <asset><unit meter="1.0" name="meter"/></asset>
   <library_geometries>
@@ -465,7 +481,7 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
     <geometry id="Ground-lib" name="GroundMesh">
       <mesh>
         <source id="Ground-POSITION">
-          <float_array id="Ground-POSITION-array" count="12">-40 -40 0 40 -40 0 40 40 4 -40 40 6</float_array>
+          <float_array id="Ground-POSITION-array" count="{len(g_pos)}">{" ".join(g_pos)}</float_array>
         </source>
         <source id="Ground-Normal0">
           <float_array id="Ground-Normal0-array" count="3">0 0 1</float_array>
@@ -476,11 +492,11 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
         <vertices id="Ground-VERTEX">
           <input semantic="POSITION" source="#Ground-POSITION"/>
         </vertices>
-        <triangles count="2">
+        <triangles count="{len(g_tris) // 9}">
           <input semantic="VERTEX" offset="0" source="#Ground-VERTEX"/>
           <input semantic="NORMAL" offset="1" source="#Ground-Normal0"/>
           <input semantic="TEXCOORD" offset="2" source="#Ground-UV0"/>
-          <p>0 0 0 1 0 1 2 0 2 0 0 0 2 0 2 3 0 1</p>
+          <p>{" ".join(str(v) for v in g_tris)}</p>
         </triangles>
       </mesh>
     </geometry>
@@ -551,6 +567,23 @@ def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
     meta = json.loads(bundle["meta"].read_text(encoding="utf-8"))
     assert meta["ship_model"] == "fuel" and meta["terrain"] == "fuel"
 
+    # Aggressive terrain_intensity applies strong relief on fuel_ground.obj too (including around ship)
+    cfg_fuel_aggr = resolve_training_config(
+        level=3, scale="big", ship_model="fuel", terrain_intensity="aggressive")
+    b_aggr = gtw.generate_world_bundle(cfg_fuel_aggr, tmp_path / "with_fuel_aggr", MODELS_ROOT)
+    gentle_zs = [
+        float(ln.split()[3])
+        for ln in (tmp_path / "with_fuel" / "fuel_ground.obj").read_text(encoding="utf-8").splitlines()
+        if ln.startswith("v ")
+    ]
+    aggr_zs = [
+        float(ln.split()[3])
+        for ln in (tmp_path / "with_fuel_aggr" / "fuel_ground.obj").read_text(encoding="utf-8").splitlines()
+        if ln.startswith("v ")
+    ]
+    assert max(aggr_zs) > max(gentle_zs) + 1.0
+    assert json.loads(b_aggr["meta"].read_text(encoding="utf-8"))["terrain_intensity"] == "aggressive"
+
 
 def test_contour_terrain_pads_mountains_and_draping(tmp_path: Path):
     """Procedural contour terrain keeps spawn/ship/tether flat, adds mountains, and drapes assets."""
@@ -576,11 +609,19 @@ def test_contour_terrain_pads_mountains_and_draping(tmp_path: Path):
     corr_gentle = [gtw.evaluate_terrain_height(x, 0.0, cfg_gentle) for x in range(8, 25)]
     assert max(corr_aggr) > max(corr_gentle) + 0.5
 
-    # L3 big contour keeps clump/tether pad flat underneath all capsules
+    # L3 big contour keeps clump/tether/ship-interior flat, while aggressive adds orbit-band ridges
     cfg_l3 = resolve_training_config(level=3, scale="big", terrain="contour")
+    cfg_l3_aggr = resolve_training_config(
+        level=3, scale="big", terrain="contour", terrain_intensity="aggressive")
     pts_l3 = gtw.compute_tether_points(cfg_l3)
     for q in pts_l3:
         assert gtw.evaluate_terrain_height(q[0], q[1], cfg_l3, pts_l3) == pytest.approx(0.0, abs=1e-6)
+        assert gtw.evaluate_terrain_height(q[0], q[1], cfg_l3_aggr, pts_l3) == pytest.approx(0.0, abs=1e-6)
+    assert gtw.evaluate_terrain_height(19.0, 0.0, cfg_l3_aggr, pts_l3) == pytest.approx(0.0, abs=1e-6)
+    orbit_pts = [(19.0 + 12.0 * math.cos(a), 6.0 * math.sin(a)) for a in (0.0, 0.8, 1.6, 2.4, 3.1, 4.0, 5.2)]
+    aggr_orbit = [gtw.evaluate_terrain_height(ox, oy, cfg_l3_aggr, pts_l3) for ox, oy in orbit_pts]
+    gentle_orbit = [gtw.evaluate_terrain_height(ox, oy, cfg_l3, pts_l3) for ox, oy in orbit_pts]
+    assert max(aggr_orbit) >= 1.8 and max(aggr_orbit) > max(gentle_orbit) + 0.8
 
     # Generated bundle uses sand_heightmap mesh visuals & collision, drapes cable, flat mode uses plane
     b_c = gtw.generate_world_bundle(cfg_aggr, tmp_path / "l1_aggr", MODELS_ROOT)
