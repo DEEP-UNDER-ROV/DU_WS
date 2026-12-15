@@ -67,6 +67,7 @@ All top-level launch files live in `rov_bringup`, with their parameters in `rov_
 | Launch | Purpose |
 |---|---|
 | `rov.launch.xml` | launch ROV base system |
+| `pilot_training.launch.xml` | 4-level underwater ROV pilot training environment |
 | `perception.launch.xml` | Perception pipeline |
 | `slam.launch.xml` | ORB-SLAM3 |
 
@@ -96,3 +97,42 @@ config/
 ├── perception/   SLAM, stereo depth, AprilTag parameters
 └── sim/          simulation parameters
 ```
+
+## Pilot Training
+
+`pilot_training.launch.xml` provides a 4-level underwater ROV pilot training environment (Gazebo Harmonic + ArduSub SITL + QGC RTP H.264 FPV stream + automated grading + hybrid sediment plumes + live water current + physical tether).
+
+### QGroundControl Setup
+
+1. **Video:** Open **Application Settings → Video**, set **Video Source** to **UDP h.264 Video Stream**, and set **UDP Port** to `5600` (configurable via `qgc_video_port`). The stream is encoded with universal software `x264enc` and includes the burned-in scoring HUD (`hud_overlay:=true`).
+2. **MAVLink:** With the default `use_mavros:=false`, QGC connects directly to ArduSub SITL on UDP `14550` and receives grader `STATUSTEXT` alerts on the same port. With `use_mavros:=true`, MAVROS owns UDP `14550` and forwards GCS traffic to UDP `19555` (`qgc_mavlink_port` automatically switches to `19555`).
+
+### Launch Examples
+
+```bash
+# Level 1 (rocks + cable corridor, clear water, no tether)
+ros2 launch rov_bringup pilot_training.launch.xml level:=1
+
+# Level 2 (sunken wreck inspection, murky water, 0.20 m/s current, sediment plume)
+ros2 launch rov_bringup pilot_training.launch.xml level:=2
+
+# Level 3 (rock-ringed wreck + physical tether, 0.25 m/s current)
+ros2 launch rov_bringup pilot_training.launch.xml level:=3
+
+# Level 4 (full mission, heavy visibility, gusting current, tether)
+ros2 launch rov_bringup pilot_training.launch.xml level:=4
+
+# Big world scale + Beer-Lambert RGB-D depth fog + headless Gazebo (fly via QGC)
+ros2 launch rov_bringup pilot_training.launch.xml level:=4 scale:=big depth_fog:=true gui_mode:=headless
+
+# Lower tether physics budget on modest hardware
+ros2 launch rov_bringup pilot_training.launch.xml level:=3 tether_links:=20
+
+# Enable MAVROS alongside QGC (QGC connects on UDP 19555)
+ros2 launch rov_bringup pilot_training.launch.xml level:=2 use_mavros:=true
+
+# List all launch arguments and defaults
+ros2 launch rov_bringup pilot_training.launch.xml --show-args
+```
+
+Run reports (JSON + `summary.csv`) are saved to `~/.ros/pilot_training_runs/` by default (override with `log_dir:=/path/to/dir`).

@@ -1,0 +1,34 @@
+<launch>
+  <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"
+       description="Directory that contains the ArduSub param file"/>
+  <arg name="param_file" default="ardusupri.params"
+       description="Extra ArduSub param file name, resolved inside param_dir"/>
+  <arg name="instance" default="0" description="ArduSub SITL instance ID (0, 1, 2...)"/>
+  <arg name="sysid" default="1" description="MAVLink System ID"/>
+  <arg name="use_map" default="false" description="Open the MAVProxy map"/>
+  <arg name="use_console" default="false" description="Open the MAVProxy console"/>
+  <arg name="mavlink_out_port" default="14550"
+       description="Primary MAVLink UDP output port (QGC when use_mavros:=false, MAVROS sim_url when use_mavros:=true)"/>
+  <arg name="mavlink_extra_port" default="14551"
+       description="Secondary MAVLink UDP output port (set empty or 0 to disable)"/>
+
+  <let name="map_flag" value="$(eval '\'--map\' if \'$(var use_map)\'.strip().lower() == \'true\' else \'\'')"/>
+  <let name="console_flag" value="$(eval '\'--console\' if \'$(var use_console)\'.strip().lower() == \'true\' else \'\'')"/>
+  <let name="extra_out_flag" value="$(eval '\'--out=udp:127.0.0.1:$(var mavlink_extra_port)\' if \'$(var mavlink_extra_port)\'.strip() not in (\'\', \'0\', \'$(var mavlink_out_port)\'.strip()) else \'\'')"/>
+
+  <executable cmd="@ARDUSUPRI_DIR@/Tools/autotest/sim_vehicle.py
+      -v ArduSub
+      -f vectored
+      --model JSON
+      -N
+      -I $(var instance)
+      --sysid $(var sysid)
+      --no-extra-ports
+      --out=udp:127.0.0.1:$(var mavlink_out_port)
+      $(var extra_out_flag)
+      --add-param-file $(var param_dir)/$(var param_file)
+      $(var map_flag)
+      $(var console_flag)"
+      cwd="@ARDUSUPRI_DIR@"
+      output="screen"/>
+</launch>

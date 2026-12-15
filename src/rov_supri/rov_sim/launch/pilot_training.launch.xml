@@ -1,0 +1,132 @@
+<launch>
+  <!-- Course & scale -->
+  <arg name="level" default="1"
+       description="Training level (1=rocks/cable, 2=wreck, 3=wreck+rocks+tether, 4=full mission)"/>
+  <arg name="scale" default="mini"
+       description="World scale (mini|big)"/>
+  <arg name="visibility" default=""
+       description="Visibility preset (clear|murky|heavy; empty inherits level default)"/>
+
+  <!-- Water current -->
+  <arg name="current_speed" default=""
+       description="Base water current speed in m/s (empty inherits level default)"/>
+  <arg name="current_dir" default=""
+       description="Water current heading in degrees in world XY plane (empty defaults to 90.0)"/>
+  <arg name="current_gust" default=""
+       description="Enable +/-15% slow sinusoidal current gusts (true|false; empty inherits level default)"/>
+
+  <!-- Physical tether -->
+  <arg name="use_tether" default=""
+       description="Enable physical tether chain (true|false; empty inherits level default)"/>
+  <arg name="tether_links" default="30"
+       description="Tether link count physics budget (clamped to 8-60)"/>
+  <arg name="tether_mode" default=""
+       description="Tether segment distribution (uniform|graded; empty inherits scale default)"/>
+  <arg name="tether_length" default=""
+       description="Total tether length in meters (empty inherits level/scale default)"/>
+  <arg name="tether_seg_len" default=""
+       description="Fixed tether segment length in meters (forces uniform mode when set)"/>
+
+  <!-- Visual effects & grading -->
+  <arg name="sediment_plume" default="auto"
+       description="Enable seabed silt plume (auto|true|false; auto=false in L1, true in L2-L4)"/>
+  <arg name="sediment_mode" default="hybrid"
+       description="Sediment plume mode (hybrid|3d|2d)"/>
+  <arg name="depth_fog" default="false"
+       description="Enable Beer-Lambert RGB-D spectral depth fog (true|false)"/>
+  <arg name="hud_overlay" default="true"
+       description="Enable OpenCV scoring HUD overlay on QGC video stream (true|false)"/>
+  <arg name="grading" default="true"
+       description="Enable automated pilot grading state machine and reports (true|false)"/>
+
+  <!-- QGC & GUI -->
+  <arg name="qgc_video_port" default="5600"
+       description="UDP port for QGC RTP H.264 FPV video stream"/>
+  <arg name="qgc_mavlink_port" default="auto"
+       description="UDP port for QGC MAVLink STATUSTEXT (auto=14550 when use_mavros:=false, 19555 when use_mavros:=true)"/>
+  <arg name="gui_mode" default="fpv_chase"
+       description="Gazebo GUI layout (fpv_chase|chase|headless)"/>
+
+  <!-- Stack toggles & SITL -->
+  <arg name="use_gz" default="true"
+       description="Start Gazebo Harmonic, FPV video bridge, pilot grader, and ocean current publisher"/>
+  <arg name="use_sitl" default="true"
+       description="Start ArduSub SITL (sim_vehicle.py)"/>
+  <arg name="use_mavros" default="false"
+       description="Start MAVROS bridge (false connects SITL directly to QGC on UDP 14550)"/>
+  <arg name="use_map" default="false"
+       description="Open the MAVProxy map"/>
+  <arg name="use_console" default="false"
+       description="Open the MAVProxy console"/>
+  <arg name="instance" default="0"
+       description="ArduSub SITL instance ID (0, 1, 2...)"/>
+  <arg name="sysid" default="1"
+       description="MAVLink system ID of the vehicle"/>
+  <arg name="log_dir" default=""
+       description="Run report directory (empty defaults to ~/.ros/pilot_training_runs)"/>
+
+  <!-- ArduSub parameter config -->
+  <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"
+       description="Directory that contains the ArduSub param file"/>
+  <arg name="param_file" default="ardusupri.params"
+       description="Extra ArduSub param file name, resolved inside param_dir"/>
+
+  <set_env name="QT_QPA_PLATFORM" value="xcb"/>
+
+  <!-- Resolve auto defaults cleanly for downstream CLIs and zero-conflict MAVLink routing -->
+  <let name="sediment_plume_resolved"
+       value="$(eval '\'\' if \'$(var sediment_plume)\'.strip().lower() in (\'\', \'auto\') else \'$(var sediment_plume)\'.strip()')"/>
+  <let name="resolved_qgc_mavlink_port"
+       value="$(eval '(\'19555\' if \'$(var use_mavros)\'.strip().lower() == \'true\' else \'14550\') if \'$(var qgc_mavlink_port)\'.strip().lower() in (\'\', \'auto\') else \'$(var qgc_mavlink_port)\'.strip()')"/>
+  <let name="sitl_primary_port"
+       value="$(eval '\'14550\' if \'$(var use_mavros)\'.strip().lower() == \'true\' else \'$(var resolved_qgc_mavlink_port)\'')"/>
+  <let name="meta_file"
+       value="/tmp/rov_train_l$(var level)_dir/rov_train_l$(var level)_meta.json"/>
+
+  <group if="$(var use_gz)">
+    <executable
+        cmd="$(find-pkg-prefix rov_sim)/lib/rov_sim/pilot_gz_runner.py
+            --level=$(var level)
+            --scale=$(var scale)
+            --visibility=$(var visibility)
+            --current-speed=$(var current_speed)
+            --current-dir=$(var current_dir)
+            --current-gust=$(var current_gust)
+            --use-tether=$(var use_tether)
+            --tether-links=$(var tether_links)
+            --tether-mode=$(var tether_mode)
+            --tether-length=$(var tether_length)
+            --tether-seg-len=$(var tether_seg_len)
+            --sediment-plume=$(var sediment_plume)
+            --sediment-mode=$(var sediment_mode)
+            --depth-fog=$(var depth_fog)
+            --gui-mode=$(var gui_mode)"
+        output="screen"/>
+
+    <node pkg="rov_sim" exec="fpv_video_bridge.py" name="fpv_video_bridge" output="screen"
+          args="--level=$(var level) --scale=$(var scale) --visibility=$(var visibility) --depth-fog=$(var depth_fog) --hud-overlay=$(var hud_overlay) --sediment-mode=$(var sediment_mode) --sediment-plume=$(var sediment_plume_resolved) --qgc-video-port=$(var qgc_video_port)"/>
+
+    <node pkg="rov_sim" exec="pilot_grader.py" name="pilot_grader" output="screen"
+          args="--level=$(var level) --meta-file=$(var meta_file) --grading=$(var grading) --sediment-plume=$(var sediment_plume_resolved) --sediment-mode=$(var sediment_mode) --qgc-mavlink-port=$(var resolved_qgc_mavlink_port) --log-dir=$(var log_dir)"/>
+
+    <node pkg="rov_sim" exec="ocean_current_pub.py" name="ocean_current_pub" output="screen"
+          args="--level=$(var level) --speed=$(var current_speed) --direction=$(var current_dir) --gust=$(var current_gust)"/>
+  </group>
+
+  <include file="$(find-pkg-share rov_sim)/launch/pilot_sitl.launch.xml" if="$(var use_sitl)">
+    <arg name="param_dir" value="$(var param_dir)"/>
+    <arg name="param_file" value="$(var param_file)"/>
+    <arg name="instance" value="$(var instance)"/>
+    <arg name="sysid" value="$(var sysid)"/>
+    <arg name="use_map" value="$(var use_map)"/>
+    <arg name="use_console" value="$(var use_console)"/>
+    <arg name="mavlink_out_port" value="$(var sitl_primary_port)"/>
+    <arg name="mavlink_extra_port" value="14551"/>
+  </include>
+
+  <include file="$(find-pkg-share rov_mavros)/launch/rov_mavros.launch.xml" if="$(var use_mavros)">
+    <arg name="param_dir" value="$(find-pkg-share rov_mavros)/config"/>
+    <arg name="use_sim" value="true"/>
+    <arg name="sim_url" value="udp://:14550@"/>
+  </include>
+</launch>

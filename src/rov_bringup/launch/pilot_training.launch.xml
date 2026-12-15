@@ -1,0 +1,105 @@
+<launch>
+  <!-- Course & scale -->
+  <arg name="level" default="1"
+       description="Training level (1=rocks/cable, 2=wreck, 3=wreck+rocks+tether, 4=full mission)"/>
+  <arg name="scale" default="mini"
+       description="World scale (mini|big)"/>
+  <arg name="visibility" default=""
+       description="Visibility preset (clear|murky|heavy; empty inherits level default)"/>
+
+  <!-- Water current -->
+  <arg name="current_speed" default=""
+       description="Base water current speed in m/s (empty inherits level default)"/>
+  <arg name="current_dir" default=""
+       description="Water current heading in degrees in world XY plane (empty defaults to 90.0)"/>
+  <arg name="current_gust" default=""
+       description="Enable +/-15% slow sinusoidal current gusts (true|false; empty inherits level default)"/>
+
+  <!-- Physical tether -->
+  <arg name="use_tether" default=""
+       description="Enable physical tether chain (true|false; empty inherits level default)"/>
+  <arg name="tether_links" default="30"
+       description="Tether link count physics budget (clamped to 8-60)"/>
+  <arg name="tether_mode" default=""
+       description="Tether segment distribution (uniform|graded; empty inherits scale default)"/>
+  <arg name="tether_length" default=""
+       description="Total tether length in meters (empty inherits level/scale default)"/>
+  <arg name="tether_seg_len" default=""
+       description="Fixed tether segment length in meters (forces uniform mode when set)"/>
+
+  <!-- Visual effects & grading -->
+  <arg name="sediment_plume" default="auto"
+       description="Enable seabed silt plume (auto|true|false; auto=false in L1, true in L2-L4)"/>
+  <arg name="sediment_mode" default="hybrid"
+       description="Sediment plume mode (hybrid|3d|2d)"/>
+  <arg name="depth_fog" default="false"
+       description="Enable Beer-Lambert RGB-D spectral depth fog (true|false)"/>
+  <arg name="hud_overlay" default="true"
+       description="Enable OpenCV scoring HUD overlay on QGC video stream (true|false)"/>
+  <arg name="grading" default="true"
+       description="Enable automated pilot grading state machine and reports (true|false)"/>
+
+  <!-- QGC & GUI -->
+  <arg name="qgc_video_port" default="5600"
+       description="UDP port for QGC RTP H.264 FPV video stream"/>
+  <arg name="qgc_mavlink_port" default="auto"
+       description="UDP port for QGC MAVLink STATUSTEXT (auto=14550 when use_mavros:=false, 19555 when use_mavros:=true)"/>
+  <arg name="gui_mode" default="fpv_chase"
+       description="Gazebo GUI layout (fpv_chase|chase|headless)"/>
+
+  <!-- Stack toggles & SITL -->
+  <arg name="use_gz" default="true"
+       description="Start Gazebo Harmonic, FPV video bridge, pilot grader, and ocean current publisher"/>
+  <arg name="use_sitl" default="true"
+       description="Start ArduSub SITL (sim_vehicle.py)"/>
+  <arg name="use_mavros" default="false"
+       description="Start MAVROS bridge (false connects SITL directly to QGC on UDP 14550)"/>
+  <arg name="use_map" default="false"
+       description="Open the MAVProxy map"/>
+  <arg name="use_console" default="false"
+       description="Open the MAVProxy console"/>
+  <arg name="instance" default="0"
+       description="ArduSub SITL instance ID (0, 1, 2...)"/>
+  <arg name="sysid" default="1"
+       description="MAVLink system ID of the vehicle"/>
+  <arg name="log_dir" default=""
+       description="Run report directory (empty defaults to ~/.ros/pilot_training_runs)"/>
+
+  <!-- ArduSub parameter config (mirrors rov.launch.xml defaults) -->
+  <arg name="param_dir" default="$(find-pkg-share rov_bringup)/config"
+       description="Directory that contains the ArduSub param file"/>
+  <arg name="param_file" default="sim/ardusupri.params"
+       description="Extra ArduSub param file name, resolved inside param_dir"/>
+
+  <include file="$(find-pkg-share rov_sim)/launch/pilot_training.launch.xml">
+    <arg name="level" value="$(var level)"/>
+    <arg name="scale" value="$(var scale)"/>
+    <arg name="visibility" value="$(var visibility)"/>
+    <arg name="current_speed" value="$(var current_speed)"/>
+    <arg name="current_dir" value="$(var current_dir)"/>
+    <arg name="current_gust" value="$(var current_gust)"/>
+    <arg name="use_tether" value="$(var use_tether)"/>
+    <arg name="tether_links" value="$(var tether_links)"/>
+    <arg name="tether_mode" value="$(var tether_mode)"/>
+    <arg name="tether_length" value="$(var tether_length)"/>
+    <arg name="tether_seg_len" value="$(var tether_seg_len)"/>
+    <arg name="sediment_plume" value="$(var sediment_plume)"/>
+    <arg name="sediment_mode" value="$(var sediment_mode)"/>
+    <arg name="depth_fog" value="$(var depth_fog)"/>
+    <arg name="hud_overlay" value="$(var hud_overlay)"/>
+    <arg name="grading" value="$(var grading)"/>
+    <arg name="qgc_video_port" value="$(var qgc_video_port)"/>
+    <arg name="qgc_mavlink_port" value="$(var qgc_mavlink_port)"/>
+    <arg name="gui_mode" value="$(var gui_mode)"/>
+    <arg name="use_gz" value="$(var use_gz)"/>
+    <arg name="use_sitl" value="$(var use_sitl)"/>
+    <arg name="use_mavros" value="$(var use_mavros)"/>
+    <arg name="use_map" value="$(var use_map)"/>
+    <arg name="use_console" value="$(var use_console)"/>
+    <arg name="instance" value="$(var instance)"/>
+    <arg name="sysid" value="$(var sysid)"/>
+    <arg name="log_dir" value="$(var log_dir)"/>
+    <arg name="param_dir" value="$(var param_dir)"/>
+    <arg name="param_file" value="$(var param_file)"/>
+  </include>
+</launch>

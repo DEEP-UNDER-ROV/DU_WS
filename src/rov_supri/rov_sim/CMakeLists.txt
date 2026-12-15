@@ -7,6 +7,8 @@ endif()
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_python REQUIRED)
+ament_python_install_package(rov_sim_training)
 # uncomment the following section in order to fill in
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
@@ -44,15 +46,34 @@ configure_file(
   launch/sitl.launch.xml.in
   ${CMAKE_CURRENT_BINARY_DIR}/launch/sitl.launch.xml
   @ONLY)
+configure_file(
+  launch/pilot_sitl.launch.xml.in
+  ${CMAKE_CURRENT_BINARY_DIR}/launch/pilot_sitl.launch.xml
+  @ONLY)
 
 install(
-  DIRECTORY models worlds launch config params
+  DIRECTORY models worlds config params
+  DESTINATION share/${PROJECT_NAME}
+  PATTERN "*~" EXCLUDE)
+install(
+  DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
   PATTERN "*~" EXCLUDE
   PATTERN "*.in" EXCLUDE)
 install(
-  FILES ${CMAKE_CURRENT_BINARY_DIR}/launch/sitl.launch.xml
+  FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/launch/sitl.launch.xml
+    ${CMAKE_CURRENT_BINARY_DIR}/launch/pilot_sitl.launch.xml
   DESTINATION share/${PROJECT_NAME}/launch)
+install(
+  PROGRAMS
+    scripts/build_training_assets.py
+    scripts/fpv_video_bridge.py
+    scripts/generate_training_world.py
+    scripts/ocean_current_pub.py
+    scripts/pilot_grader.py
+    scripts/pilot_gz_runner.py
+  DESTINATION lib/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
