@@ -126,6 +126,10 @@ config/
 
 `pilot_training.launch.xml` provides a 4-level underwater ROV pilot training environment (Gazebo Harmonic + ArduSub SITL + QGC RTP H.264 FPV stream + automated grading + hybrid sediment plumes + live water current + physical tether).
 
+| World Overview (`level:=3 scale:=big ship_model:=fuel terrain_intensity:=aggressive`) | `udin_rov_pilot` ROV & Physical Tether |
+|---|---|
+| ![Pilot Training World (big, aggressive Fuel terrain & PBR shipwreck)](docs/images/pilot_training_world.jpg) | ![udin_rov_pilot ROV close-up](docs/images/pilot_training_rov.jpg) |
+
 ### Prerequisites
 
 Install runtime dependencies (GStreamer `x264enc`, PyGObject, OpenCV, NumPy, `pymavlink`) via `./setup.sh`, then build the simulation packages (`ardupilot_gazebo` provides the Gazebo SITL plugin):
