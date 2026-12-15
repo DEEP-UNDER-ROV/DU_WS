@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import shutil
 import sys
@@ -39,6 +40,7 @@ import tempfile
 import textwrap
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Optional
 
 _PKG_ROOT = Path(__file__).resolve().parents[1]
 if str(_PKG_ROOT) not in sys.path:
@@ -130,6 +132,18 @@ def rpy_with_z_along(direction: Vec3) -> tuple[float, float, float]:
     roll = math.atan2(y[2], z[2])
     yaw = math.atan2(x[1], x[0])
     return roll, pitch, yaw
+
+
+def _rpy_basis(roll: float, pitch: float, yaw: float) -> tuple[Vec3, Vec3, Vec3]:
+    """Orthonormal basis columns ``(e1, e2, e3)`` of ``Rz(yaw) Ry(pitch) Rx(roll)``."""
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    return (
+        (cy * cp, sy * cp, -sp),
+        (cy * sp * sr - sy * cr, sy * sp * sr + cy * cr, cp * sr),
+        (cy * sp * cr + sy * sr, sy * sp * cr - cy * sr, cp * cr),
+    )
 
 
 def rotate_rpy(rpy: tuple[float, float, float], v: Vec3) -> Vec3:
@@ -323,22 +337,28 @@ def _tether_model_sdf(cfg: TrainingConfig, pts: list[Vec3],
     joints: list[str] = []
     for i in range(n):
         q0, q1 = pts[i], pts[i + 1]
-        length = _norm(_sub(q1, q0))
+        d = _sub(q1, q0)
+        length = _norm(d)
         mid = _mul(_add(q0, q1), 0.5)
-        roll, pitch, yaw = rpy_with_z_along(_sub(q1, q0))
+        roll, pitch, yaw = rpy_with_z_along(d)
+        e1, e2, _ = _rpy_basis(roll, pitch, yaw)
         cyl = max(length - 2.0 * r, 1e-3)  # capsule total extent == link length
         m = TETHER_MASS_PER_M * length
         ixy = max(m * (3.0 * r * r + length * length) / 12.0, TETHER_MIN_AXIAL_INERTIA)
         iz = max(m * r * r / 2.0, TETHER_MIN_AXIAL_INERTIA)
+        # Keep link poses axis-aligned (zero RPY) so DART does not accumulate
+        # rotation-matrix orthogonality drift across long serial chains (N <= 60).
+        child_rpy = _vec(0.0, 0.0, 0.0, roll, pitch, yaw)
         links.append(f"""\
 <link name="link_{i}">
-  <pose>{_vec(*mid, roll, pitch, yaw)}</pose>
+  <pose>{_vec(*mid, 0.0, 0.0, 0.0)}</pose>
   <gravity>false</gravity>
   <velocity_decay>
     <linear>{_f(TETHER_LIN_DECAY)}</linear>
     <angular>{_f(TETHER_ANG_DECAY)}</angular>
   </velocity_decay>
   <inertial>
+    <pose>{child_rpy}</pose>
     <mass>{_f(m)}</mass>
     <inertia>
       <ixx>{_f(ixy)}</ixx><iyy>{_f(ixy)}</iyy><izz>{_f(iz)}</izz>
@@ -346,9 +366,11 @@ def _tether_model_sdf(cfg: TrainingConfig, pts: list[Vec3],
     </inertia>
   </inertial>
   <collision name="collision">
+    <pose>{child_rpy}</pose>
     <geometry><capsule><radius>{_f(r)}</radius><length>{_f(cyl)}</length></capsule></geometry>
   </collision>
   <visual name="visual">
+    <pose>{child_rpy}</pose>
     <geometry><capsule><radius>{_f(r)}</radius><length>{_f(cyl)}</length></capsule></geometry>
     <material>
       <ambient>0.80 0.25 0.05 1</ambient>
@@ -358,30 +380,33 @@ def _tether_model_sdf(cfg: TrainingConfig, pts: list[Vec3],
   </visual>
 </link>""")
 
-    def joint(name: str, parent: str, child: str, pose: str) -> str:
+    def joint(name: str, parent: str, child: str, pose: str,
+              ax1: Vec3, ax2: Vec3) -> str:
         return f"""\
 <joint name="{name}" type="universal">
   <parent>{parent}</parent>
   <child>{child}</child>
   <pose>{pose}</pose>
   <axis>
-    <xyz>1 0 0</xyz>
+    <xyz>{_vec(*ax1)}</xyz>
     <dynamics><damping>{_f(TETHER_JOINT_DAMPING)}</damping></dynamics>
   </axis>
   <axis2>
-    <xyz>0 1 0</xyz>
+    <xyz>{_vec(*ax2)}</xyz>
     <dynamics><damping>{_f(TETHER_JOINT_DAMPING)}</damping></dynamics>
   </axis2>
 </joint>"""
 
-    # anchor: world -> link_0 at its start point (-Z end of the link frame)
-    l0 = _norm(_sub(pts[1], pts[0]))
-    joints.append(joint("anchor_joint", "world", "link_0",
-                        _vec(0, 0, -l0 / 2.0, 0, 0, 0)))
-    for i in range(1, n):
-        li = _norm(_sub(pts[i + 1], pts[i]))
-        joints.append(joint(f"joint_{i}", f"link_{i - 1}", f"link_{i}",
-                            _vec(0, 0, -li / 2.0, 0, 0, 0)))
+    # anchor: world -> link_0 at its start point (-d/2 in axis-aligned link_0 frame)
+    for i in range(n):
+        d = _sub(pts[i + 1], pts[i])
+        roll, pitch, yaw = rpy_with_z_along(d)
+        e1, e2, _ = _rpy_basis(roll, pitch, yaw)
+        jname = "anchor_joint" if i == 0 else f"joint_{i}"
+        jparent = "world" if i == 0 else f"link_{i - 1}"
+        joints.append(joint(jname, jparent, f"link_{i}",
+                            _vec(-0.5 * d[0], -0.5 * d[1], -0.5 * d[2], 0, 0, 0),
+                            e1, e2))
 
     sx, sy, sz = cfg.spawn_pos
     body = "\n".join(links)
@@ -515,6 +540,307 @@ def _inline_training_model(models_root: Path, source: str, name: str,
     _scale_model_element(model, scale, base)
     pe = ET.Element("pose")
     pe.text = _vec(*pose[:3], 0, 0, pose[3])
+    model.insert(0, pe)
+    ET.indent(model, space="  ")
+    return ET.tostring(model, encoding="unicode")
+
+
+def _find_local_fuel_ship_dir() -> Optional[Path]:
+    """Locate locally cached OceanFloorShipwreck model directory without network calls."""
+    fuel_root = Path(os.environ.get("GZ_FUEL_CACHE_PATH",
+                                    str(Path.home() / ".gz" / "fuel")))
+    if not fuel_root.is_dir():
+        return None
+    best_ver = -1
+    best_dir: Optional[Path] = None
+    for dae in fuel_root.glob("*/openrobotics/models/oceanfloorshipwreck/*/meshes/underwaterworld.dae"):
+        ver_dir = dae.parent.parent
+        try:
+            ver = int(ver_dir.name)
+        except ValueError:
+            ver = 0
+        if ver >= best_ver:
+            best_ver = ver
+            best_dir = ver_dir
+    return best_dir
+
+
+def _extract_fuel_ship_obj(fuel_model_dir: Path, cache_obj: Path) -> tuple[Path, float]:
+    """Extract and PCA-align the OceanFloorShipwreck ship hull mesh into a cached OBJ."""
+    dae_path = fuel_model_dir / "meshes" / "underwaterworld.dae"
+    if not dae_path.is_file():
+        raise FileNotFoundError(f"Missing Collada mesh: {dae_path}")
+
+    if cache_obj.is_file() and cache_obj.stat().st_size > 0 and cache_obj.stat().st_mtime >= dae_path.stat().st_mtime:
+        with cache_obj.open("r", encoding="utf-8", errors="ignore") as fh:
+            first_line = fh.readline().strip()
+        if first_line.startswith("# native_length_m="):
+            try:
+                return cache_obj, float(first_line.split("=", 1)[1])
+            except ValueError:
+                pass
+
+    unit_m = 1.0
+    mat = [1.0, 0.0, 0.0, 0.0,
+           0.0, 1.0, 0.0, 0.0,
+           0.0, 0.0, 1.0, 0.0,
+           0.0, 0.0, 0.0, 1.0]
+    pos_raw: list[float] = []
+    norm_raw: list[float] = []
+    uv_raw: list[float] = []
+    tri_idx: list[int] = []
+    stride = 1
+    off_v, off_n, off_uv = 0, -1, -1
+
+    for _, elem in ET.iterparse(str(dae_path), events=("end",)):
+        tag = elem.tag.split("}")[-1]
+        if tag == "asset":
+            u = elem.find("{*}unit")
+            if u is not None and u.attrib.get("meter"):
+                unit_m = float(u.attrib["meter"])
+            elem.clear()
+        elif tag == "node" and elem.attrib.get("name") == "SunkenShip":
+            m_el = elem.find("{*}matrix")
+            if m_el is not None and m_el.text:
+                vals = [float(t) for t in m_el.text.split()]
+                if len(vals) == 16:
+                    mat = vals
+            elem.clear()
+        elif tag == "geometry" and elem.attrib.get("id") == "SunkenShip-lib":
+            sources: dict[str, list[float]] = {}
+            for src in elem.findall("{*}mesh/{*}source"):
+                sid = src.attrib.get("id", "")
+                fa = src.find("{*}float_array")
+                if fa is not None and fa.text:
+                    sources[sid] = [float(t) for t in fa.text.split()]
+            verts_el = elem.find("{*}mesh/{*}vertices")
+            pos_id = "SunkenShip-POSITION"
+            if verts_el is not None:
+                vin = verts_el.find("{*}input[@semantic='POSITION']")
+                if vin is not None:
+                    pos_id = vin.attrib.get("source", "").lstrip("#") or pos_id
+            pos_raw = sources.get(pos_id, [])
+            tris = elem.find("{*}mesh/{*}triangles")
+            if tris is not None:
+                inps = tris.findall("{*}input")
+                max_off = 0
+                for inp in inps:
+                    sem = inp.attrib.get("semantic", "")
+                    off = int(inp.attrib.get("offset", "0"))
+                    src_id = inp.attrib.get("source", "").lstrip("#")
+                    max_off = max(max_off, off)
+                    if sem == "VERTEX":
+                        off_v = off
+                    elif sem == "NORMAL":
+                        off_n = off
+                        norm_raw = sources.get(src_id, [])
+                    elif sem == "TEXCOORD":
+                        off_uv = off
+                        uv_raw = sources.get(src_id, [])
+                stride = max_off + 1
+                p_el = tris.find("{*}p")
+                if p_el is not None and p_el.text:
+                    tri_idx = [int(t) for t in p_el.text.split()]
+            elem.clear()
+        elif tag in ("geometry", "node"):
+            elem.clear()
+
+    if not pos_raw or not tri_idx:
+        raise RuntimeError(f"Failed to parse SunkenShip geometry from {dae_path}")
+
+    n_verts = len(pos_raw) // 3
+    wpts: list[Vec3] = []
+    for i in range(n_verts):
+        lx, ly, lz = pos_raw[3 * i], pos_raw[3 * i + 1], pos_raw[3 * i + 2]
+        wx = (mat[0] * lx + mat[1] * ly + mat[2] * lz + mat[3]) * unit_m
+        wy = (mat[4] * lx + mat[5] * ly + mat[6] * lz + mat[7]) * unit_m
+        wz = (mat[8] * lx + mat[9] * ly + mat[10] * lz + mat[11]) * unit_m
+        wpts.append((wx, wy, wz))
+
+    # OceanFloorShipwreck places 3 copies; select the primary cluster near origin (-370, 200)
+    # when multiple far-flung clusters are present.
+    cluster = {i for i, (wx, _, _) in enumerate(wpts) if wx < -200.0}
+    if not cluster:
+        cluster = set(range(n_verts))
+
+    mx = sum(wpts[i][0] for i in cluster) / len(cluster)
+    my = sum(wpts[i][1] for i in cluster) / len(cluster)
+    sxx = sum((wpts[i][0] - mx) ** 2 for i in cluster)
+    syy = sum((wpts[i][1] - my) ** 2 for i in cluster)
+    sxy = sum((wpts[i][0] - mx) * (wpts[i][1] - my) for i in cluster)
+    theta = 0.5 * math.atan2(2.0 * sxy, sxx - syy)
+    # Ensure eigenvector along +theta actually maximizes variance
+    var_a = sxx * math.cos(theta) ** 2 + 2 * sxy * math.cos(theta) * math.sin(theta) + syy * math.sin(theta) ** 2
+    var_b = sxx * math.sin(theta) ** 2 - 2 * sxy * math.cos(theta) * math.sin(theta) + syy * math.cos(theta) ** 2
+    if var_b > var_a:
+        theta += math.pi / 2.0
+    maj = (math.cos(theta), math.sin(theta))
+    mnr = (-math.sin(theta), math.cos(theta))
+    projs_l = sorted((wpts[i][0] - mx) * maj[0] + (wpts[i][1] - my) * maj[1] for i in cluster)
+    l_hi = projs_l[int(0.85 * (len(projs_l) - 1))]
+    l_lo = projs_l[int(0.15 * (len(projs_l) - 1))]
+    end_pos_w = [(wpts[i][0] - mx) * mnr[0] + (wpts[i][1] - my) * mnr[1]
+                 for i in cluster if (wpts[i][0] - mx) * maj[0] + (wpts[i][1] - my) * maj[1] >= l_hi]
+    end_neg_w = [(wpts[i][0] - mx) * mnr[0] + (wpts[i][1] - my) * mnr[1]
+                 for i in cluster if (wpts[i][0] - mx) * maj[0] + (wpts[i][1] - my) * maj[1] <= l_lo]
+    if end_pos_w and end_neg_w and (max(end_pos_w) - min(end_pos_w)) > (max(end_neg_w) - min(end_neg_w)):
+        theta += math.pi  # orient narrower bow end toward +X
+
+    c_th, s_th = math.cos(-theta), math.sin(-theta)
+    aligned: dict[int, Vec3] = {}
+    for i in cluster:
+        dx, dy, dz = wpts[i][0] - mx, wpts[i][1] - my, wpts[i][2]
+        aligned[i] = (c_th * dx - s_th * dy, s_th * dx + c_th * dy, dz)
+
+    xs = [p[0] for p in aligned.values()]
+    ys = [p[1] for p in aligned.values()]
+    zs = [p[2] for p in aligned.values()]
+    cx0, cy0, z0 = 0.5 * (min(xs) + max(xs)), 0.5 * (min(ys) + max(ys)), min(zs)
+    native_length = max(xs) - min(xs)
+    if native_length <= 1e-3:
+        raise RuntimeError(f"Degenerate SunkenShip length {native_length}")
+
+    # Pure rotation for normals: R_pca(-theta) * Rn(node matrix)
+    sc0 = math.sqrt(mat[0] ** 2 + mat[4] ** 2 + mat[8] ** 2) or 1.0
+    sc1 = math.sqrt(mat[1] ** 2 + mat[5] ** 2 + mat[9] ** 2) or 1.0
+    sc2 = math.sqrt(mat[2] ** 2 + mat[6] ** 2 + mat[10] ** 2) or 1.0
+    rn = [
+        [mat[0] / sc0, mat[1] / sc1, mat[2] / sc2],
+        [mat[4] / sc0, mat[5] / sc1, mat[6] / sc2],
+        [mat[8] / sc0, mat[9] / sc1, mat[10] / sc2],
+    ]
+
+    v_map: dict[int, int] = {}
+    n_map: dict[int, int] = {}
+    uv_map: dict[int, int] = {}
+    out_v: list[str] = []
+    out_n: list[str] = []
+    out_uv: list[str] = []
+    out_f: list[str] = []
+
+    has_n = off_n >= 0 and bool(norm_raw)
+    has_uv = off_uv >= 0 and bool(uv_raw)
+
+    n_tris = len(tri_idx) // (3 * stride)
+    for t_i in range(n_tris):
+        base = t_i * 3 * stride
+        v0 = tri_idx[base + off_v]
+        v1 = tri_idx[base + stride + off_v]
+        v2 = tri_idx[base + 2 * stride + off_v]
+        if v0 not in cluster or v1 not in cluster or v2 not in cluster:
+            continue
+        face_toks: list[str] = []
+        for c_off in range(3):
+            vi = tri_idx[base + c_off * stride + off_v]
+            if vi not in v_map:
+                ax, ay, az = aligned[vi]
+                out_v.append(f"v {ax - cx0:.5f} {ay - cy0:.5f} {az - z0:.5f}")
+                v_map[vi] = len(out_v)
+            tok = str(v_map[vi])
+            uv_str = ""
+            if has_uv:
+                ui = tri_idx[base + c_off * stride + off_uv]
+                if ui not in uv_map:
+                    out_uv.append(f"vt {uv_raw[2 * ui]:.5f} {uv_raw[2 * ui + 1]:.5f}")
+                    uv_map[ui] = len(out_uv)
+                uv_str = str(uv_map[ui])
+            n_str = ""
+            if has_n:
+                ni = tri_idx[base + c_off * stride + off_n]
+                if ni not in n_map:
+                    nx0, ny0, nz0 = norm_raw[3 * ni], norm_raw[3 * ni + 1], norm_raw[3 * ni + 2]
+                    nwx = rn[0][0] * nx0 + rn[0][1] * ny0 + rn[0][2] * nz0
+                    nwy = rn[1][0] * nx0 + rn[1][1] * ny0 + rn[1][2] * nz0
+                    nwz = rn[2][0] * nx0 + rn[2][1] * ny0 + rn[2][2] * nz0
+                    nax = c_th * nwx - s_th * nwy
+                    nay = s_th * nwx + c_th * nwy
+                    nlen = math.sqrt(nax * nax + nay * nay + nwz * nwz) or 1.0
+                    out_n.append(f"vn {nax / nlen:.5f} {nay / nlen:.5f} {nwz / nlen:.5f}")
+                    n_map[ni] = len(out_n)
+                n_str = str(n_map[ni])
+            if has_uv and has_n:
+                tok = f"{tok}/{uv_str}/{n_str}"
+            elif has_uv:
+                tok = f"{tok}/{uv_str}"
+            elif has_n:
+                tok = f"{tok}//{n_str}"
+            face_toks.append(tok)
+        out_f.append("f " + " ".join(face_toks))
+
+    cache_obj.parent.mkdir(parents=True, exist_ok=True)
+    tmp_obj = cache_obj.with_suffix(".obj.tmp")
+    lines = [f"# native_length_m={native_length:.6f}", "o SunkenShip"]
+    lines.extend(out_v)
+    lines.extend(out_uv)
+    lines.extend(out_n)
+    lines.extend(out_f)
+    tmp_obj.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp_obj.replace(cache_obj)
+    return cache_obj, native_length
+
+
+def _fuel_ship_model_sdf(models_root: Path, cfg: TrainingConfig,
+                         fuel_model_dir: Optional[Path] = None) -> str:
+    """Build ``sunken_ship`` using box colliders from local model + cached Fuel PBR mesh."""
+    fdir = fuel_model_dir or _find_local_fuel_ship_dir()
+    if fdir is None:
+        raise FileNotFoundError(
+            "Local OceanFloorShipwreck cache not found under ~/.gz/fuel; "
+            "use ship_model:=local (default) or cache OceanFloorShipwreck first."
+        )
+    cache_dir = Path(os.environ.get("XDG_CACHE_HOME",
+                                    str(Path.home() / ".cache"))) / "rov_sim"
+    obj_path, native_len = _extract_fuel_ship_obj(fdir, cache_dir / "fuel_sunken_ship_v1.obj")
+    target_len = 2.0 * cfg.ship_obb[2] if cfg.ship_obb else 10.0 * cfg.ship_scale
+    mesh_scale = target_len / native_len
+
+    base = models_root / "training" / "sunken_ship"
+    root = ET.parse(base / "model.sdf").getroot()
+    model = root.find("model") if root.tag == "sdf" else root
+    if model is None:
+        raise ValueError(f"{base}/model.sdf has no <model>")
+    model.set("name", "sunken_ship")
+    for old in model.findall("pose"):
+        model.remove(old)
+    _scale_model_element(model, cfg.ship_scale, base)
+
+    link = model.find("link")
+    if link is None:
+        raise ValueError(f"{base}/model.sdf has no <link>")
+    for vis in list(link.findall("visual")):
+        link.remove(vis)
+
+    tex_dir = (fdir / "materials" / "textures").resolve()
+    pbr_el = ET.Element("metal")
+    for tag_name, fname in (
+        ("albedo_map", "SunkenShip_Albedo.png"),
+        ("normal_map", "SunkenShip_Normal.png"),
+        ("metalness_map", "SunkenShip_Metalness.png"),
+        ("roughness_map", "SunkenShip_Roughness.png"),
+    ):
+        fpath = tex_dir / fname
+        if fpath.is_file():
+            t_el = ET.SubElement(pbr_el, tag_name)
+            t_el.text = "file://" + str(fpath)
+
+    vis_el = ET.Element("visual", {"name": "fuel_sunken_ship_visual"})
+    geom_el = ET.SubElement(vis_el, "geometry")
+    mesh_el = ET.SubElement(geom_el, "mesh")
+    uri_el = ET.SubElement(mesh_el, "uri")
+    uri_el.text = "file://" + str(obj_path.resolve())
+    sc_el = ET.SubElement(mesh_el, "scale")
+    sc_el.text = _vec(mesh_scale, mesh_scale, mesh_scale)
+
+    mat_el = ET.SubElement(vis_el, "material")
+    ET.SubElement(mat_el, "diffuse").text = "1 1 1 1"
+    ET.SubElement(mat_el, "specular").text = "0.25 0.25 0.25 1"
+    if len(pbr_el) > 0:
+        wrap_pbr = ET.SubElement(mat_el, "pbr")
+        wrap_pbr.append(pbr_el)
+    link.append(vis_el)
+
+    pe = ET.Element("pose")
+    pe.text = _vec(*cfg.ship_pose[:3], 0, 0, cfg.ship_pose[3])  # type: ignore[index]
     model.insert(0, pe)
     ET.indent(model, space="  ")
     return ET.tostring(model, encoding="unicode")
@@ -671,9 +997,12 @@ def _world_sdf(cfg: TrainingConfig, models_root: Path, world_name: str,
     parts.append(_seafloor_model_sdf(models_root, _layout_extent(cfg, tether_pts)))
 
     if cfg.ship_pose is not None:
-        parts.append(_inline_training_model(
-            models_root, "sunken_ship", "sunken_ship", cfg.ship_pose,
-            cfg.ship_scale))
+        if cfg.ship_model == "fuel":
+            parts.append(_fuel_ship_model_sdf(models_root, cfg))
+        else:
+            parts.append(_inline_training_model(
+                models_root, "sunken_ship", "sunken_ship", cfg.ship_pose,
+                cfg.ship_scale))
     for i, rk in enumerate(cfg.rock_placements):
         parts.append(_inline_training_model(
             models_root, rk["model"], f"{rk['model']}_{i}",
@@ -735,6 +1064,7 @@ def _meta_dict(cfg: TrainingConfig, world_name: str, tether_pts) -> dict:
         "level": cfg.level,
         "level_name": cfg.level_name,
         "scale": cfg.scale,
+        "ship_model": cfg.ship_model,
         "world_name": world_name,
         "visibility": cfg.visibility,
         "far_clip": cfg.far_clip,
@@ -816,6 +1146,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--sediment-plume", default="")
     ap.add_argument("--sediment-mode", default="hybrid")
     ap.add_argument("--depth-fog", default="false")
+    ap.add_argument("--ship-model", default="local")
     ap.add_argument("--out-dir", default=str(Path(tempfile.gettempdir())))
     ap.add_argument("--models-root", default=str(DEFAULT_MODELS_ROOT))
     return ap
@@ -831,7 +1162,7 @@ def main(argv: list[str] | None = None) -> int:
             tether_links=args.tether_links, tether_mode=args.tether_mode,
             tether_length=args.tether_length, tether_seg_len=args.tether_seg_len,
             sediment_plume=args.sediment_plume, sediment_mode=args.sediment_mode,
-            depth_fog=args.depth_fog)
+            depth_fog=args.depth_fog, ship_model=args.ship_model)
         paths = generate_world_bundle(cfg, Path(args.out_dir),
                                       Path(args.models_root))
     except (ValueError, FileNotFoundError) as exc:

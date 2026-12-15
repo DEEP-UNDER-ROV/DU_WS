@@ -46,6 +46,8 @@
        description="UDP port for QGC MAVLink STATUSTEXT (auto=14550 when use_mavros:=false, 19555 when use_mavros:=true)"/>
   <arg name="gui_mode" default="fpv_chase"
        description="Gazebo GUI layout (fpv_chase|chase|headless)"/>
+  <arg name="ship_model" default="local"
+       description="Shipwreck visual model (local=lightweight offline mesh, fuel=cached OceanFloorShipwreck PBR mesh)"/>
 
   <!-- Stack toggles & SITL -->
   <arg name="use_gz" default="true"
@@ -103,7 +105,8 @@
             --sediment-plume=$(var sediment_plume)
             --sediment-mode=$(var sediment_mode)
             --depth-fog=$(var depth_fog)
-            --gui-mode=$(var gui_mode)"
+            --gui-mode=$(var gui_mode)
+            --ship-model=$(var ship_model)"
         output="screen"/>
 
     <node pkg="rov_sim" exec="fpv_video_bridge.py" name="fpv_video_bridge" output="screen"

@@ -76,8 +76,13 @@ def _capsule_world_endpoints(link_elem: ET.Element) -> tuple[
     float,
 ]:
     """Return (center, end_neg, end_pos, radius, total_length) from link XML."""
-    x, y, z, roll, pitch, yaw = _parse_pose6(link_elem.find("pose"))
-    cap = link_elem.find("./collision/geometry/capsule")
+    x, y, z, lroll, lpitch, lyaw = _parse_pose6(link_elem.find("pose"))
+    # Tether links stay axis-aligned so DART avoids serial transform drift.
+    assert (lroll, lpitch, lyaw) == pytest.approx((0.0, 0.0, 0.0), abs=1e-9)
+    col = link_elem.find("collision")
+    assert col is not None
+    _, _, _, roll, pitch, yaw = _parse_pose6(col.find("pose"))
+    cap = col.find("./geometry/capsule")
     assert cap is not None, f"Missing capsule collision in {link_elem.attrib.get('name')}"
     radius = float(cap.findtext("radius", "0"))
     cyl_len = float(cap.findtext("length", "0"))
@@ -259,7 +264,9 @@ def test_tether_zero_spawn_interpenetration(tmp_path: Path):
         ("l3_mini", dict(level=3, scale="mini", tether_links=30)),
         ("l4_mini", dict(level=4, scale="mini", tether_links=20)),
         ("l3_big", dict(level=3, scale="big", tether_links=30)),
+        ("l3_big_60", dict(level=3, scale="big", tether_links=60)),
         ("l4_big", dict(level=4, scale="big", tether_links=45)),
+        ("l4_big_60", dict(level=4, scale="big", tether_links=60)),
         ("l3_mid", dict(level=3, scale="mini", tether_length=15.0, tether_links=16)),
         ("l3_short", dict(level=3, scale="mini", tether_length=5.0, tether_links=8)),
     ]
@@ -363,3 +370,123 @@ def test_meta_json_contract_and_cli_entrypoint(tmp_path: Path):
     assert len(meta["clump_pos"]) == 3
     assert meta["tether_length"] == pytest.approx(55.0)
     assert meta["par_time_s"] > 0 and meta["max_time_s"] > meta["par_time_s"]
+    assert meta["ship_model"] == "local"
+
+
+def test_tether_zero_rpy_links_and_orthogonal_joint_axes(tmp_path: Path):
+    """Axis-aligned tether links preserve orthonormal joint axes across 60 links."""
+    for tag, kw in (
+        ("l3_big_30", dict(level=3, scale="big", tether_links=30)),
+        ("l3_big_60", dict(level=3, scale="big", tether_links=60)),
+        ("l4_big_60", dict(level=4, scale="big", tether_links=60)),
+    ):
+        cfg = resolve_training_config(**kw)
+        b = gtw.generate_world_bundle(cfg, tmp_path / tag, MODELS_ROOT)
+        w = ET.parse(b["world"]).getroot()
+        tether = w.find(".//model[@name='rov_tether']")
+        assert tether is not None
+        links = tether.findall("link")
+        joints = tether.findall("joint")
+        assert len(links) == cfg.tether_links and len(joints) == cfg.tether_links
+
+        for lk in links:
+            _, _, _, lr, lp, ly = _parse_pose6(lk.find("pose"))
+            assert (lr, lp, ly) == pytest.approx((0.0, 0.0, 0.0), abs=1e-9)
+            for tag_name in ("inertial", "collision", "visual"):
+                sub = lk.find(tag_name)
+                assert sub is not None and sub.find("pose") is not None
+
+        for j in joints:
+            _, _, _, jr, jp, jy = _parse_pose6(j.find("pose"))
+            assert (jr, jp, jy) == pytest.approx((0.0, 0.0, 0.0), abs=1e-9)
+            a1 = [float(v) for v in j.findtext("axis/xyz", "").split()]
+            a2 = [float(v) for v in j.findtext("axis2/xyz", "").split()]
+            assert len(a1) == 3 and len(a2) == 3
+            assert math.sqrt(sum(v * v for v in a1)) == pytest.approx(1.0, abs=1e-5)
+            assert math.sqrt(sum(v * v for v in a2)) == pytest.approx(1.0, abs=1e-5)
+            dot = sum(x * y for x, y in zip(a1, a2))
+            assert dot == pytest.approx(0.0, abs=1e-5)
+
+
+def test_fuel_ship_model_opt_in_and_missing_cache(tmp_path: Path, monkeypatch):
+    """Opt-in ship_model='fuel' extracts local Collada cache and errors clearly when absent."""
+    cfg_fuel = resolve_training_config(level=3, scale="big", ship_model="fuel")
+    monkeypatch.setattr(gtw, "_find_local_fuel_ship_dir", lambda: None)
+    with pytest.raises(FileNotFoundError, match="OceanFloorShipwreck"):
+        gtw.generate_world_bundle(cfg_fuel, tmp_path / "missing_fuel", MODELS_ROOT)
+
+    # Build a synthetic OceanFloorShipwreck Collada + texture cache fixture
+    fake_ver = tmp_path / "fuel_cache" / "fakehost" / "openrobotics" / "models" / "oceanfloorshipwreck" / "2"
+    (fake_ver / "meshes").mkdir(parents=True)
+    tex_dir = fake_ver / "materials" / "textures"
+    tex_dir.mkdir(parents=True)
+    for fn in (
+        "SunkenShip_Albedo.png",
+        "SunkenShip_Normal.png",
+        "SunkenShip_Metalness.png",
+        "SunkenShip_Roughness.png",
+    ):
+        (tex_dir / fn).write_bytes(b"PNG")
+
+    dae = fake_ver / "meshes" / "underwaterworld.dae"
+    dae.write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset><unit meter="1.0" name="meter"/></asset>
+  <library_geometries>
+    <geometry id="SunkenShip-lib" name="SunkenShipMesh">
+      <mesh>
+        <source id="SunkenShip-POSITION">
+          <float_array id="SunkenShip-POSITION-array" count="12">-4 -1 0 4 -0.5 0 4 0.5 0 -4 1 2</float_array>
+        </source>
+        <source id="SunkenShip-Normal0">
+          <float_array id="SunkenShip-Normal0-array" count="3">0 0 1</float_array>
+        </source>
+        <source id="SunkenShip-UV0">
+          <float_array id="SunkenShip-UV0-array" count="6">0 0 1 0 0 1</float_array>
+        </source>
+        <vertices id="SunkenShip-VERTEX">
+          <input semantic="POSITION" source="#SunkenShip-POSITION"/>
+        </vertices>
+        <triangles count="2">
+          <input semantic="VERTEX" offset="0" source="#SunkenShip-VERTEX"/>
+          <input semantic="NORMAL" offset="1" source="#SunkenShip-Normal0"/>
+          <input semantic="TEXCOORD" offset="2" source="#SunkenShip-UV0"/>
+          <p>0 0 0 1 0 1 2 0 2 0 0 0 2 0 2 3 0 1</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="Scene">
+      <node id="SunkenShip" name="SunkenShip">
+        <matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+        <instance_geometry url="#SunkenShip-lib"/>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+</COLLADA>
+""",
+        encoding="utf-8",
+    )
+
+    cache_root = tmp_path / "xdg_cache"
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache_root))
+    monkeypatch.setattr(gtw, "_find_local_fuel_ship_dir", lambda: fake_ver)
+
+    bundle = gtw.generate_world_bundle(cfg_fuel, tmp_path / "with_fuel", MODELS_ROOT)
+    w = ET.parse(bundle["world"]).getroot()
+    ship = w.find("./world/model[@name='sunken_ship']")
+    assert ship is not None
+    vis = ship.find("./link/visual[@name='fuel_sunken_ship_visual']")
+    assert vis is not None
+    uri_text = vis.findtext("./geometry/mesh/uri", "")
+    assert uri_text.startswith("file://")
+    obj_file = Path(uri_text[len("file://"):])
+    assert obj_file.is_file()
+    assert obj_file.read_text(encoding="utf-8").startswith("# native_length_m=8.000000")
+    assert ship.find("./link/collision") is not None
+    assert vis.findtext("./material/pbr/metal/albedo_map", "").startswith("file://")
+    assert "https://" not in bundle["world"].read_text(encoding="utf-8")
+    meta = json.loads(bundle["meta"].read_text(encoding="utf-8"))
+    assert meta["ship_model"] == "fuel"

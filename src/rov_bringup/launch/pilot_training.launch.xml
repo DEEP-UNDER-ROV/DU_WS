@@ -46,6 +46,8 @@
        description="UDP port for QGC MAVLink STATUSTEXT (auto=14550 when use_mavros:=false, 19555 when use_mavros:=true)"/>
   <arg name="gui_mode" default="fpv_chase"
        description="Gazebo GUI layout (fpv_chase|chase|headless)"/>
+  <arg name="ship_model" default="local"
+       description="Shipwreck visual model (local=lightweight offline mesh, fuel=cached OceanFloorShipwreck PBR mesh)"/>
 
   <!-- Stack toggles & SITL -->
   <arg name="use_gz" default="true"
@@ -91,6 +93,7 @@
     <arg name="qgc_video_port" value="$(var qgc_video_port)"/>
     <arg name="qgc_mavlink_port" value="$(var qgc_mavlink_port)"/>
     <arg name="gui_mode" value="$(var gui_mode)"/>
+    <arg name="ship_model" value="$(var ship_model)"/>
     <arg name="use_gz" value="$(var use_gz)"/>
     <arg name="use_sitl" value="$(var use_sitl)"/>
     <arg name="use_mavros" value="$(var use_mavros)"/>

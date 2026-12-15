@@ -182,6 +182,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--sediment-mode", default="hybrid")
     p.add_argument("--depth-fog", default="false")
     p.add_argument("--gui-mode", default="fpv_chase")
+    p.add_argument("--ship-model", default="local")
     p.add_argument(
         "--out-dir",
         default="",
@@ -243,6 +244,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             sediment_mode=args.sediment_mode,
             depth_fog=args.depth_fog,
             gui_mode=args.gui_mode,
+            ship_model=args.ship_model,
         )
     except ValueError as exc:
         print(f"[pilot_gz_runner] error: {exc}", file=sys.stderr, flush=True)

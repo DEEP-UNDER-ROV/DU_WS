@@ -90,7 +90,9 @@ def test_launch_string_overrides_and_precedence():
         level="2", scale="big", visibility="heavy", current_speed="0.5",
         current_dir="180", current_gust="true", use_tether="true",
         tether_links="20", tether_mode="graded", tether_length="40",
-        sediment_plume="false", depth_fog="true", hud_overlay="false")
+        sediment_plume="false", depth_fog="true", hud_overlay="false",
+        ship_model="fuel")
+    assert cfg.ship_model == "fuel"
     assert cfg.level == 2 and cfg.visibility == "heavy"
     assert cfg.far_clip == 10.0 and cfg.current_speed == 0.5
     assert cfg.current_dir == 180.0 and cfg.current_gust is True
@@ -163,7 +165,7 @@ def test_invalid_overrides_raise_value_error():
         {"tether_seg_len": 0}, {"tether_seg_len": "-1"},
         {"tether_mode": "spiral"}, {"tether_length": 0},
         {"tether_links": "many"}, {"use_tether": "maybe"},
-        {"gui_mode": "vr"}, {"qgc_video_port": 70000},
+        {"gui_mode": "vr"}, {"ship_model": "cloud"}, {"qgc_video_port": 70000},
         {"current_dir": float("nan")},
     ]
     for kwargs in bad:

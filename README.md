@@ -150,6 +150,7 @@ export GZ_CONFIG_PATH="/usr/share/gz:${GZ_CONFIG_PATH:-}"
 | `sediment_plume` / `sediment_mode` | `auto` / `hybrid` | `auto\|true\|false`; `hybrid\|3d\|2d` |
 | `grading` | `true` | Enable automated scoring, alerts, and run logs |
 | `gui_mode` | `fpv_chase` | `fpv_chase` \| `chase` \| `headless` |
+| `ship_model` | `local` | `local` (lightweight offline mesh) \| `fuel` (locally cached `OceanFloorShipwreck` PBR mesh) |
 | `use_gz` / `use_sitl` / `use_mavros` | `true` / `true` / `false` | Split Gazebo vs SITL terminals or enable MAVROS |
 | `qgc_video_port` / `qgc_mavlink_port` | `5600` / `auto` | `auto` resolves to `14550` direct or `19555` with MAVROS |
 | `log_dir` | `""` | Output folder (empty defaults to `~/.ros/pilot_training_runs`) |
@@ -171,6 +172,9 @@ ros2 launch rov_bringup pilot_training.launch.xml level:=4
 
 # Big world scale + Beer-Lambert RGB-D depth fog + headless Gazebo (fly via QGC)
 ros2 launch rov_bringup pilot_training.launch.xml level:=4 scale:=big depth_fog:=true gui_mode:=headless
+
+# Big world scale using the locally cached Fuel OceanFloorShipwreck PBR mesh
+ros2 launch rov_bringup pilot_training.launch.xml level:=3 scale:=big ship_model:=fuel
 
 # Lower tether physics budget on modest hardware
 ros2 launch rov_bringup pilot_training.launch.xml level:=3 tether_links:=20
