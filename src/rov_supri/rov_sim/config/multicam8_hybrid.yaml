@@ -1,0 +1,39 @@
+# Hybrid layout: level front stereo pair for metric depth, 6 cameras every 50 deg around sides and rear, tilted 15 deg down.
+# Pose of each camera_link in base_link: x, y, z, roll, pitch, yaw (FLU, metres and radians).
+# Positive pitch tilts the camera down. Baselines are placeholders until the rig is measured.
+# The FOV is computed from the lens, not set: fx = focal_length / (pixel_size * output_scale) * port_index.
+# output_scale is sensor pixels per output pixel: 1.5 when the ISP scales 1920 wide to 1280, 1.0 for a centre crop.
+# port_index 1.333 for a flat port in water (paraxial), 1.0 in air. Gazebo is pinhole and does not refract.
+/**/multicam_tf:
+  ros__parameters:
+    base_frame: base_link
+    image:
+      width: 1280
+      height: 720
+      update_rate: 30.0
+      output_scale: 1.5
+      near: 0.1
+      far: 100.0
+    lens:
+      focal_length: 0.0039
+    sensor:
+      pixel_size: 0.000003
+    port_index: 1.333
+    cameras:
+      names: [front_left, front_right, left_front, left, left_rear, right_front, right, right_rear]
+      front_left:
+        pose: [0.3, 0.06, 0.0, 0.0, 0.0, 0.0]
+      front_right:
+        pose: [0.3, -0.06, 0.0, 0.0, 0.0, 0.0]
+      left_front:
+        pose: [0.21, 0.3, 0.0, 0.0, 0.2618, 0.9599]
+      left:
+        pose: [-0.08, 0.3, 0.0, 0.0, 0.2618, 1.8326]
+      left_rear:
+        pose: [-0.3, 0.14, 0.0, 0.0, 0.2618, 2.7053]
+      right_front:
+        pose: [0.21, -0.3, 0.0, 0.0, 0.2618, -0.9599]
+      right:
+        pose: [-0.08, -0.3, 0.0, 0.0, 0.2618, -1.8326]
+      right_rear:
+        pose: [-0.3, -0.14, 0.0, 0.0, 0.2618, -2.7053]

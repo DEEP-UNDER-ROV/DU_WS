@@ -1,3 +1,4 @@
+# Paired layout: front pair level, side and rear pairs tilted 15 deg down, side pairs turned 20 deg forward.
 # Pose of each camera_link in base_link: x, y, z, roll, pitch, yaw (FLU, metres and radians).
 # Positive pitch tilts the camera down. Baselines are placeholders until the rig is measured.
 # The FOV is computed from the lens, not set: fx = focal_length / (pixel_size * output_scale) * port_index.

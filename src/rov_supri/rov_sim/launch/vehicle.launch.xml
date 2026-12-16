@@ -17,8 +17,9 @@
   <arg name="sitl_param_file" default="ardusupri.params"/>
   <arg name="imu_file" default="imu_converter.yaml"/>
   <arg name="depth_file" default="depth_converter.yaml"/>
-  <arg name="multicam_file" default="multicam8.yaml"/>
-  <arg name="multicam_bridge_file" default="multicam8_bridge.yaml"/>
+  <arg name="multicam_layout" default="paired" description="8 camera rig layout: paired, ring or hybrid"/>
+  <arg name="multicam_file" default="multicam8_$(var multicam_layout).yaml"/>
+  <arg name="multicam_bridge_file" default="multicam8_$(var multicam_layout)_bridge.yaml"/>
 
   <arg name="use_sitl" default="true" description="Start ArduSub SITL for this vehicle"/>
   <arg name="use_bridge" default="true" description="Start ros_gz_bridge for this vehicle"/>

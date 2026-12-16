@@ -11,7 +11,7 @@
   <arg name="use_multicam" default="false" description="Mount the 8 camera AR0234 rig"/>
   <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
   <arg name="spawn_file" default="spawn_vehicle.yaml" description="Spawn pose file, section /**/spawn_{name}"/>
-  <arg name="multicam_file" default="multicam8.yaml" description="8 camera rig layout, resolved inside param_dir"/>
+  <arg name="multicam_file" default="multicam8_paired.yaml" description="8 camera rig layout, resolved inside param_dir"/>
   <arg name="template_file" default="$(find-pkg-share rov_sim)/templates/udin_rov.sdf.xacro"/>
 
   <let name="fdm_port" value="$(eval '9002 + 10 * $(var instance)')"/>

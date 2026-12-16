@@ -6,8 +6,9 @@
   <arg name="sitl_param_file" default="ardusupri_extnav.params" description="Extra ArduSub param file name, resolved inside param_dir"/>
   <arg name="imu_file" default="imu_converter.yaml" description="imu_converter config file name, resolved inside param_dir"/>
   <arg name="depth_file" default="depth_converter.yaml" description="depth_converter config file name, resolved inside param_dir"/>
-  <arg name="multicam_file" default="multicam8.yaml" description="8 camera rig layout and image settings, resolved inside param_dir"/>
-  <arg name="multicam_bridge_file" default="multicam8_bridge.yaml" description="8 camera rig bridge file name, resolved inside param_dir"/>
+  <arg name="multicam_layout" default="paired" description="8 camera rig layout: paired, ring or hybrid"/>
+  <arg name="multicam_file" default="multicam8_$(var multicam_layout).yaml" description="8 camera rig layout and image settings, resolved inside param_dir"/>
+  <arg name="multicam_bridge_file" default="multicam8_$(var multicam_layout)_bridge.yaml" description="8 camera rig bridge file name, resolved inside param_dir"/>
   <arg name="apriltag_spawn_file" default="spawn_apriltag.yaml" description="AprilTag spawn pose file name, resolved inside param_dir"/>
   <arg name="apriltag_bridge_file" default="apriltag_bridge.yaml" description="AprilTag bridge file name, resolved inside param_dir"/>
 
