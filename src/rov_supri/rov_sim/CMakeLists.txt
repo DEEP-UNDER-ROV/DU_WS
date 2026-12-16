@@ -13,6 +13,9 @@ find_package(gz-sim8 REQUIRED)
 find_package(RapidJSON REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 add_library(ArduPilotPlugin SHARED
   plugins/ardupilot_plugin/src/ArduPilotPlugin.cc
@@ -46,11 +49,24 @@ target_link_libraries(imu_converter PUBLIC
 add_executable(imu_converter_node src/imu_converter_main.cpp)
 target_link_libraries(imu_converter_node imu_converter)
 
-install(TARGETS depth_converter imu_converter
+add_library(multicam_tf SHARED src/multicam_tf.cpp)
+target_include_directories(multicam_tf PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_link_libraries(multicam_tf PUBLIC
+  rclcpp::rclcpp
+  tf2::tf2
+  tf2_ros::tf2_ros
+  ${geometry_msgs_TARGETS})
+
+add_executable(multicam_tf_node src/multicam_tf_main.cpp)
+target_link_libraries(multicam_tf_node multicam_tf)
+
+install(TARGETS depth_converter imu_converter multicam_tf
   LIBRARY DESTINATION lib
   ARCHIVE DESTINATION lib
   RUNTIME DESTINATION bin)
-install(TARGETS depth_converter_node imu_converter_node DESTINATION lib/${PROJECT_NAME})
+install(TARGETS depth_converter_node imu_converter_node multicam_tf_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 
 get_filename_component(ARDUSUPRI_DIR
