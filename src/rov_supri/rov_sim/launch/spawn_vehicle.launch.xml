@@ -7,13 +7,16 @@
   <arg name="camera_depth" default="false" description="Simulate the D455 depth stream; the real ROV runs with depth off"/>
   <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
   <arg name="sensor_noise" default="true" description="IMU noise of the D455, false for ideal data"/>
+  <arg name="use_d455" default="true" description="Mount the D455"/>
+  <arg name="use_multicam" default="false" description="Mount the 8 camera AR0234 rig"/>
   <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
   <arg name="spawn_file" default="spawn_vehicle.yaml" description="Spawn pose file, section /**/spawn_{name}"/>
+  <arg name="multicam_file" default="multicam8.yaml" description="8 camera rig layout, resolved inside param_dir"/>
   <arg name="template_file" default="$(find-pkg-share rov_sim)/templates/udin_rov.sdf.xacro"/>
 
   <let name="fdm_port" value="$(eval '9002 + 10 * $(var instance)')"/>
   <let name="vehicle_sdf"
-       value="$(command 'xacro $(var template_file) name:=$(var name) namespace:=$(var namespace) fdm_port:=$(var fdm_port) camera_pose:=$(var camera_pose) camera_depth:=$(var camera_depth) camera_color:=$(var camera_color) sensor_noise:=$(var sensor_noise)')"/>
+       value="$(command 'xacro $(var template_file) name:=$(var name) namespace:=$(var namespace) fdm_port:=$(var fdm_port) camera_pose:=$(var camera_pose) camera_depth:=$(var camera_depth) camera_color:=$(var camera_color) sensor_noise:=$(var sensor_noise) use_d455:=$(var use_d455) use_multicam:=$(var use_multicam) multicam_file:=$(var param_dir)/$(var multicam_file)')"/>
 
   <node pkg="ros_gz_sim" exec="create" name="spawn_$(var name)" output="screen">
     <param from="$(var param_dir)/$(var spawn_file)"/>

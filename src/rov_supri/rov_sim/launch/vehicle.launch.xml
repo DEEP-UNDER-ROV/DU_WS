@@ -8,6 +8,8 @@
   <arg name="camera_depth" default="false" description="Simulate the D455 depth stream; the real ROV runs with depth off"/>
   <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
   <arg name="sensor_noise" default="true" description="IMU noise of the D455, false for ideal data"/>
+  <arg name="use_d455" default="true" description="Mount the D455"/>
+  <arg name="use_multicam" default="false" description="Mount the 8 camera AR0234 rig"/>
 
   <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
   <arg name="spawn_file" default="spawn_vehicle.yaml"/>
@@ -15,10 +17,12 @@
   <arg name="sitl_param_file" default="ardusupri.params"/>
   <arg name="imu_file" default="imu_converter.yaml"/>
   <arg name="depth_file" default="depth_converter.yaml"/>
+  <arg name="multicam_file" default="multicam8.yaml"/>
+  <arg name="multicam_bridge_file" default="multicam8_bridge.yaml"/>
 
   <arg name="use_sitl" default="true" description="Start ArduSub SITL for this vehicle"/>
   <arg name="use_bridge" default="true" description="Start ros_gz_bridge for this vehicle"/>
-  <arg name="use_tf" default="true" description="Publish static TF for the D455"/>
+  <arg name="use_tf" default="true" description="Publish static TF for the mounted cameras"/>
   <arg name="use_mavproxy" default="false" description="Run MAVProxy; false: SITL sends straight to MAVROS on UDP 5760 + 10 * instance"/>
   <arg name="use_map" default="false"/>
   <arg name="use_console" default="false"/>
@@ -34,8 +38,11 @@
     <arg name="camera_depth" value="$(var camera_depth)"/>
     <arg name="camera_color" value="$(var camera_color)"/>
     <arg name="sensor_noise" value="$(var sensor_noise)"/>
+    <arg name="use_d455" value="$(var use_d455)"/>
+    <arg name="use_multicam" value="$(var use_multicam)"/>
     <arg name="param_dir" value="$(var param_dir)"/>
     <arg name="spawn_file" value="$(var spawn_file)"/>
+    <arg name="multicam_file" value="$(var multicam_file)"/>
   </include>
 
   <group>
@@ -46,18 +53,31 @@
       <param name="expand_gz_topic_names" value="true"/>
     </node>
 
-    <node pkg="rov_sim" exec="imu_converter_node" name="imu_converter" output="screen">
-      <param from="$(var param_dir)/$(var imu_file)"/>
-    </node>
+    <group if="$(var use_d455)">
+      <node pkg="rov_sim" exec="imu_converter_node" name="imu_converter" output="screen">
+        <param from="$(var param_dir)/$(var imu_file)"/>
+      </node>
 
-    <node pkg="rov_sim" exec="depth_converter_node" name="depth_converter" output="screen" if="$(var camera_depth)">
-      <param from="$(var param_dir)/$(var depth_file)"/>
-    </node>
+      <node pkg="rov_sim" exec="depth_converter_node" name="depth_converter" output="screen" if="$(var camera_depth)">
+        <param from="$(var param_dir)/$(var depth_file)"/>
+      </node>
 
-    <include file="$(find-pkg-share rov_sim)/launch/d455_tf.launch.xml" if="$(var use_tf)">
-      <arg name="frame_prefix" value="$(var frame_prefix)"/>
-      <arg name="camera_pose" value="$(var camera_pose)"/>
-    </include>
+      <include file="$(find-pkg-share rov_sim)/launch/d455_tf.launch.xml" if="$(var use_tf)">
+        <arg name="frame_prefix" value="$(var frame_prefix)"/>
+        <arg name="camera_pose" value="$(var camera_pose)"/>
+      </include>
+    </group>
+
+    <group if="$(var use_multicam)">
+      <node pkg="ros_gz_bridge" exec="parameter_bridge" name="multicam_bridge" output="screen" if="$(var use_bridge)">
+        <param name="config_file" value="$(var param_dir)/$(var multicam_bridge_file)"/>
+        <param name="expand_gz_topic_names" value="true"/>
+      </node>
+
+      <node pkg="rov_sim" exec="multicam_tf_node" name="multicam_tf" output="screen" if="$(var use_tf)">
+        <param from="$(var param_dir)/$(var multicam_file)"/>
+      </node>
+    </group>
   </group>
 
   <include file="$(find-pkg-share rov_sim)/launch/sitl.launch.xml" if="$(var use_sitl)">
