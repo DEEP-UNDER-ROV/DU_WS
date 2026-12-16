@@ -7,9 +7,13 @@
   <xacro:arg name="camera_depth" default="false"/>
   <xacro:arg name="camera_color" default="true"/>
   <xacro:arg name="sensor_noise" default="true"/>
+  <xacro:arg name="use_d455" default="true"/>
+  <xacro:arg name="use_multicam" default="false"/>
+  <xacro:arg name="multicam_file" default="$(find rov_sim)/config/multicam8.yaml"/>
 
   <xacro:include filename="$(find rov_sim)/templates/thruster.xacro"/>
   <xacro:include filename="$(find rov_sim)/templates/d455.xacro"/>
+  <xacro:include filename="$(find rov_sim)/templates/multicam8.xacro"/>
 
   <xacro:property name="name" value="$(arg name)"/>
   <xacro:property name="ns" value="$(arg namespace)"/>
@@ -74,13 +78,22 @@
       </sensor>
     </link>
 
-    <xacro:d455 parent="base_link"
-                pose="${'$(arg camera_pose)'.replace(',', ' ')}"
-                topic_prefix="${topic_prefix}"
-                frame_prefix="${frame_prefix}"
-                noise="$(arg sensor_noise)"
-                enable_depth="$(arg camera_depth)"
-                enable_color="$(arg camera_color)"/>
+    <xacro:if value="$(arg use_d455)">
+      <xacro:d455 parent="base_link"
+                  pose="${'$(arg camera_pose)'.replace(',', ' ')}"
+                  topic_prefix="${topic_prefix}"
+                  frame_prefix="${frame_prefix}"
+                  noise="$(arg sensor_noise)"
+                  enable_depth="$(arg camera_depth)"
+                  enable_color="$(arg camera_color)"/>
+    </xacro:if>
+
+    <xacro:if value="$(arg use_multicam)">
+      <xacro:multicam8 parent="base_link"
+                       rig_file="$(arg multicam_file)"
+                       topic_prefix="${topic_prefix}"
+                       frame_prefix="${frame_prefix}"/>
+    </xacro:if>
 
     <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
       <link_name>base_link</link_name>

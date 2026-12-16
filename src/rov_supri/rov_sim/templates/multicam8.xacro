@@ -1,0 +1,87 @@
+<?xml version="1.0"?>
+<sdf xmlns:xacro="http://ros.org/wiki/xacro" version="1.9">
+
+  <!--
+    8 AR0234 cameras in flat-port housings, poses and image settings from the multicam yaml,
+    the same file multicam_tf reads, so gazebo and TF never disagree.
+    Each camera_link is FLU like camera_link of the D455; images carry the optical frame id.
+  -->
+  <xacro:macro name="ar0234" params="name parent pose image topic_prefix frame_prefix">
+    <frame name="cam_${name}_link" attached_to="${parent}">
+      <pose relative_to="${parent}">${' '.join([str(v) for v in pose])}</pose>
+    </frame>
+
+    <link name="cam_${name}">
+      <pose relative_to="cam_${name}_link">0 0 0 0 0 0</pose>
+      <gravity>false</gravity>
+      <inertial>
+        <mass>0.01</mass>
+        <inertia>
+          <ixx>1e-06</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>1e-06</iyy>
+          <iyz>0</iyz>
+          <izz>1e-06</izz>
+        </inertia>
+      </inertial>
+
+      <visual name="visual">
+        <pose>-0.02 0 0 0 1.5708 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.025</radius>
+            <length>0.04</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.1 0.1 0.1 1</ambient>
+          <diffuse>0.2 0.2 0.2 1</diffuse>
+        </material>
+      </visual>
+
+      <sensor name="${name}" type="camera">
+        <update_rate>${image['update_rate']}</update_rate>
+        <always_on>true</always_on>
+        <topic>${topic_prefix}/multicam/${name}/image_raw</topic>
+        <gz_frame_id>${frame_prefix}cam_${name}_optical_frame</gz_frame_id>
+        <camera>
+          <horizontal_fov>${image['horizontal_fov']}</horizontal_fov>
+          <image>
+            <width>${image['width']}</width>
+            <height>${image['height']}</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <near>${image['near']}</near>
+            <far>${image['far']}</far>
+          </clip>
+        </camera>
+      </sensor>
+    </link>
+
+    <joint name="cam_${name}_joint" type="fixed">
+      <parent>${parent}</parent>
+      <child>cam_${name}</child>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="multicam8_camera" params="names parent rig topic_prefix frame_prefix">
+    <xacro:if value="${len(names) > 0}">
+      <xacro:ar0234 name="${names[0]}" parent="${parent}"
+                    pose="${rig['cameras'][names[0]]['pose']}"
+                    image="${rig['image']}"
+                    topic_prefix="${topic_prefix}"
+                    frame_prefix="${frame_prefix}"/>
+      <xacro:multicam8_camera names="${names[1:]}" parent="${parent}" rig="${rig}"
+                              topic_prefix="${topic_prefix}" frame_prefix="${frame_prefix}"/>
+    </xacro:if>
+  </xacro:macro>
+
+  <xacro:macro name="multicam8" params="parent rig_file topic_prefix frame_prefix">
+    <xacro:property name="rig" value="${xacro.load_yaml(rig_file)['/**/multicam_tf']['ros__parameters']}"/>
+    <xacro:multicam8_camera names="${rig['cameras']['names']}" parent="${parent}" rig="${rig}"
+                            topic_prefix="${topic_prefix}" frame_prefix="${frame_prefix}"/>
+  </xacro:macro>
+
+</sdf>
