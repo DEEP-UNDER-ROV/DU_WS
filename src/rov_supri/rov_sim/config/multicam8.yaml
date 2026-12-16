@@ -1,6 +1,8 @@
 # Pose of each camera_link in base_link: x, y, z, roll, pitch, yaw (FLU, metres and radians).
-# Positive pitch tilts the camera down. Lens and baselines are placeholders until the rig is measured.
-# horizontal_fov is the in-water FOV behind the flat port, gazebo does not refract.
+# Positive pitch tilts the camera down. Baselines are placeholders until the rig is measured.
+# The FOV is computed from the lens, not set: fx = focal_length / (pixel_size * output_scale) * port_index.
+# output_scale is sensor pixels per output pixel: 1.5 when the ISP scales 1920 wide to 1280, 1.0 for a centre crop.
+# port_index 1.333 for a flat port in water (paraxial), 1.0 in air. Gazebo is pinhole and does not refract.
 /**/multicam_tf:
   ros__parameters:
     base_frame: base_link
@@ -8,9 +10,14 @@
       width: 1280
       height: 720
       update_rate: 30.0
-      horizontal_fov: 1.2
+      output_scale: 1.5
       near: 0.1
       far: 100.0
+    lens:
+      focal_length: 0.0039
+    sensor:
+      pixel_size: 0.000003
+    port_index: 1.333
     cameras:
       names: [front_left, front_right, left_front, left_rear, right_front, right_rear, rear_left, rear_right]
       front_left:

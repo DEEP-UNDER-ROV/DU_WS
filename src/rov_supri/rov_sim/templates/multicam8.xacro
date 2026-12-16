@@ -6,7 +6,7 @@
     the same file multicam_tf reads, so gazebo and TF never disagree.
     Each camera_link is FLU like camera_link of the D455; images carry the optical frame id.
   -->
-  <xacro:macro name="ar0234" params="name parent pose image topic_prefix frame_prefix">
+  <xacro:macro name="ar0234" params="name parent pose image hfov topic_prefix frame_prefix">
     <frame name="cam_${name}_link" attached_to="${parent}">
       <pose relative_to="${parent}">${' '.join([str(v) for v in pose])}</pose>
     </frame>
@@ -46,7 +46,7 @@
         <topic>${topic_prefix}/multicam/${name}/image_raw</topic>
         <gz_frame_id>${frame_prefix}cam_${name}_optical_frame</gz_frame_id>
         <camera>
-          <horizontal_fov>${image['horizontal_fov']}</horizontal_fov>
+          <horizontal_fov>${hfov}</horizontal_fov>
           <image>
             <width>${image['width']}</width>
             <height>${image['height']}</height>
@@ -67,10 +67,12 @@
   </xacro:macro>
 
   <xacro:macro name="multicam8_camera" params="names parent rig topic_prefix frame_prefix">
+    <xacro:property name="fx" value="${rig['lens']['focal_length'] / (rig['sensor']['pixel_size'] * rig['image']['output_scale']) * rig['port_index']}"/>
     <xacro:if value="${len(names) > 0}">
       <xacro:ar0234 name="${names[0]}" parent="${parent}"
                     pose="${rig['cameras'][names[0]]['pose']}"
                     image="${rig['image']}"
+                    hfov="${2.0 * atan(rig['image']['width'] / 2.0 / fx)}"
                     topic_prefix="${topic_prefix}"
                     frame_prefix="${frame_prefix}"/>
       <xacro:multicam8_camera names="${names[1:]}" parent="${parent}" rig="${rig}"
