@@ -1,0 +1,40 @@
+%YAML:1.0
+---
+model_type: PINHOLE
+camera_name: color
+image_width: 1280
+image_height: 720
+
+distortion_parameters:
+  k1: -0.0379953796522
+  k2: 0.0382122135203
+  p1: -0.000257793739533
+  p2: 0.000708696463398
+
+projection_parameters:
+  fx: 641.631058239
+  fy: 640.500691515
+  cx: 648.279006627
+  cy: 363.275403984
+
+virtual_parameters:
+  fx: 1031.28076729
+  fy: 1031.28076729
+  cx: 648.279006627
+  cy: 363.275403984
+
+housing_parameters:
+  d0: 0.04209627054
+  d1: 0.01
+  d0_offset: -0.0244
+  n_glass: 1.49
+  n_water: 1.3394
+  nx: -0.0163656241803
+  ny: 0.0709106604412
+  nz: -0.997348406817
+  proj_dist: 0.857142857143
+
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ]

@@ -3,7 +3,7 @@
        description="Directory with the spawn, bridge and ArduSub param files"/>
   <arg name="spawn_file" default="spawn_vehicle.yaml" description="Spawn pose file name, resolved inside param_dir"/>
   <arg name="bridge_file" default="bridge.yaml" description="ros_gz_bridge config file name, resolved inside param_dir"/>
-  <arg name="sitl_param_file" default="ardusupri.params" description="Extra ArduSub param file name, resolved inside param_dir"/>
+  <arg name="sitl_param_file" default="ardusupri_extnav.params" description="Extra ArduSub param file name, resolved inside param_dir"/>
   <arg name="imu_file" default="imu_converter.yaml" description="imu_converter config file name, resolved inside param_dir"/>
   <arg name="depth_file" default="depth_converter.yaml" description="depth_converter config file name, resolved inside param_dir"/>
   <arg name="multicam_file" default="multicam8.yaml" description="8 camera rig layout and image settings, resolved inside param_dir"/>

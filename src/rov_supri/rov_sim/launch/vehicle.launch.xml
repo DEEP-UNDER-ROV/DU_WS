@@ -1,5 +1,5 @@
 <launch>
-  <arg name="world" default="shipwreck" description="Name of the running world"/>
+  <arg name="world" default="sand_seabed" description="Name of the running world"/>
   <arg name="name" default="udin_rov" description="Gazebo model name, unique per vehicle"/>
   <arg name="namespace" default="" description="ROS namespace, gz topic and frame prefix; set one per ROV when spawning several"/>
   <arg name="instance" default="0" description="SITL instance ID, unique per vehicle"/>
