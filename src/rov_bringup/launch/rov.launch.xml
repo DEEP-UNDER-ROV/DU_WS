@@ -5,11 +5,13 @@
   <!-- rov_sim -->
   <arg name="spawn_file" default="sim/spawn_vehicle.yaml"/>
   <arg name="bridge_file" default="sim/bridge.yaml"/>
-  <arg name="sitl_param_file" default="sim/ardusupri.params"/>
+  <arg name="sitl_param_file" default="sim/ardusupri_extnav.params"/>
   <arg name="imu_file" default="sim/imu_converter.yaml"/>
   <arg name="depth_file" default="sim/depth_converter.yaml"/>
   <arg name="apriltag_spawn_file" default="sim/spawn_apriltag.yaml"/>
   <arg name="apriltag_bridge_file" default="sim/apriltag_bridge.yaml"/>
+  <arg name="multicam_file" default="sim/multicam8.yaml" description="8 camera rig layout and image settings, resolved inside param_dir"/>
+  <arg name="multicam_bridge_file" default="sim/multicam8_bridge.yaml" description="8 camera rig bridge file name, resolved inside param_dir"/>
   <!-- rov_mavros -->
   <arg name="pluginlists_file" default="mavros/apm_pluginlist.yaml"/>
   <arg name="apm_config_file" default="mavros/apm_config.yaml"/>
@@ -18,9 +20,11 @@
   <arg name="message_rates_file" default="mavros/message_rates.yaml"/>
 
   <!-- rov_sim -->
-  <arg name="world" default="shipwreck" description="World name inside rov_sim/worlds"/>
+  <arg name="world" default="sand_seabed" description="World name inside rov_sim/worlds"/>
   <arg name="instance" default="0" description="ArduSub instance ID"/>
   <arg name="sysid" default="$(eval '$(var instance) + 1')" description="MAVLink system ID, instance + 1 like --auto-sysid"/>
+  <arg name="use_d455" default="true" description="Mount the D455"/>
+  <arg name="use_multicam" default="false" description="Mount the 8 camera AR0234 rig, layout from multicam_file"/>
   <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link; y 0.0475 centres the camera body"/>
   <arg name="camera_depth" default="false" description="Simulate the D455 depth stream; the real ROV runs with depth off"/>
   <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
@@ -57,6 +61,8 @@
     <arg name="camera_depth" value="$(var camera_depth)"/>
     <arg name="camera_color" value="$(var camera_color)"/>
     <arg name="sensor_noise" value="$(var sensor_noise)"/>
+    <arg name="use_d455" value="$(var use_d455)"/>
+    <arg name="use_multicam" value="$(var use_multicam)"/>
     <arg name="use_bridge" value="$(var use_bridge)"/>
     <arg name="use_tf" value="$(var use_tf)"/>
     <arg name="use_mavproxy" value="$(var use_mavproxy)"/>
