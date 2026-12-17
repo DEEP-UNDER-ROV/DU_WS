@@ -1,0 +1,40 @@
+%YAML:1.0
+---
+model_type: PINHOLE
+camera_name: infra1
+image_width: 848
+image_height: 480
+
+distortion_parameters:
+  k1: 0
+  k2: 0
+  p1: 0
+  p2: 0
+
+projection_parameters:
+  fx: 425.36730957
+  fy: 425.36730957
+  cx: 421.610687256
+  cy: 240.772140503
+
+virtual_parameters:
+  fx: 684.534949883
+  fy: 684.534949883
+  cx: 417.629455566
+  cy: 240.772182465
+
+housing_parameters:
+  d0: 0.0284664298394
+  d1: 0.01
+  d0_offset: -0.0157
+  n_glass: 1.49
+  n_water: 1.3376
+  nx: -0.00683129575567
+  ny: 0.0660440848241
+  nz: -0.997793321414
+  proj_dist: 0.857142857143
+
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [ 0.999991134649, 0, 0.00421077469766, 0, 1, 0, -0.00421077469766, 0, 0.999991134649 ]

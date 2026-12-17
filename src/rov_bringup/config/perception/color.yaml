@@ -1,0 +1,5 @@
+/**:
+  ros__parameters:
+    color:
+      max_time_diff: 0.02
+      T_infra_color: [0.059, 0.0, 0.0, 0.002837, -0.000941, 0.000439, 0.999995]
