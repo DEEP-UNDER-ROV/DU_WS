@@ -37,6 +37,8 @@
   <arg name="use_apriltag" default="false" description="Spawn a tag36h11 AprilTag that moves on /apriltag/cmd_vel"/>
   <arg name="tag_id" default="0" description="tag36h11 id, 0..586"/>
   <arg name="tag_size" default="0.2065" description="Black border edge in metres, same as apriltag_ros size"/>
+  <arg name="use_tag_teleop" default="false" description="Drive the AprilTag with teleop_twist_keyboard in an xterm"/>
+  <arg name="tag_cmd_vel_topic" default="/apriltag/cmd_vel"/>
 
   <!-- rov_mavros -->
   <arg name="sim_url"
@@ -74,6 +76,15 @@
     <arg name="tag_id" value="$(var tag_id)"/>
     <arg name="tag_size" value="$(var tag_size)"/>
   </include>
+
+  <group if="$(var use_sim)">
+    <group if="$(var use_apriltag)">
+      <node pkg="teleop_twist_keyboard" exec="teleop_twist_keyboard" name="tag_teleop"
+            output="screen" launch-prefix="xterm -e" if="$(var use_tag_teleop)">
+        <remap from="cmd_vel" to="$(var tag_cmd_vel_topic)"/>
+      </node>
+    </group>
+  </group>
 
   <include file="$(find-pkg-share rov_mavros)/launch/rov_mavros.launch.xml">
     <arg name="param_dir" value="$(var param_dir)"/>
