@@ -10,6 +10,7 @@
   <arg name="use_mavproxy" default="false" description="Run MAVProxy; false: SITL sends straight to MAVROS on UDP 5760 + 10 * instance"/>
   <arg name="use_map" default="false" description="Open the MAVProxy map, needs use_mavproxy"/>
   <arg name="use_console" default="false" description="Open the MAVProxy console"/>
+  <arg name="show_terminal" default="false" description="Open the ArduSub xterm; false: SITL output goes to /tmp/ArduSub.log"/>
 
   <let name="sim_vehicle" value="$(find-pkg-share rov_sim)/ardusupri/Tools/autotest/sim_vehicle.py"/>
   <let name="mp" value="$(eval '\'$(var use_mavproxy)\' == \'true\'')"/>
@@ -17,6 +18,7 @@
   <let name="udp_flag" value="$(eval '\'\' if $(var mp) else \'--udp\'')"/>
   <let name="map_flag" value="$(eval '\'--map\' if $(var mp) and \'$(var use_map)\' == \'true\' else \'\'')"/>
   <let name="console_flag" value="$(eval '\'--console\' if $(var mp) and \'$(var use_console)\' == \'true\' else \'\'')"/>
+  <let name="sitl_display" value="$(eval '\'$(env DISPLAY \'\')\' if \'$(var show_terminal)\' == \'true\' else \'\'')"/>
 
   <executable cmd="$(var sim_vehicle)
       -v ArduSub
@@ -32,5 +34,7 @@
       $(var udp_flag)
       $(var map_flag)
       $(var console_flag)"
-      output="screen"/>
+      output="screen">
+    <env name="DISPLAY" value="$(var sitl_display)"/>
+  </executable>
 </launch>
