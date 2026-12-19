@@ -2,7 +2,7 @@
 <sdf xmlns:xacro="http://ros.org/wiki/xacro" version="1.9">
 
   <!--
-    8 AR0234 cameras in flat-port housings, poses and image settings from the multicam yaml,
+    AR0234 cameras in flat-port housings, any number of them, poses and image settings from the multicam yaml,
     the same file multicam_tf reads, so gazebo and TF never disagree.
     Each camera_link is FLU like camera_link of the D455; images carry the optical frame id.
   -->
@@ -66,7 +66,7 @@
     </joint>
   </xacro:macro>
 
-  <xacro:macro name="multicam8_camera" params="names parent rig topic_prefix frame_prefix">
+  <xacro:macro name="multicam_camera" params="names parent rig topic_prefix frame_prefix">
     <xacro:property name="fx" value="${rig['lens']['focal_length'] / (rig['sensor']['pixel_size'] * rig['image']['output_scale']) * rig['port_index']}"/>
     <xacro:if value="${len(names) > 0}">
       <xacro:ar0234 name="${names[0]}" parent="${parent}"
@@ -75,14 +75,14 @@
                     hfov="${2.0 * atan(rig['image']['width'] / 2.0 / fx)}"
                     topic_prefix="${topic_prefix}"
                     frame_prefix="${frame_prefix}"/>
-      <xacro:multicam8_camera names="${names[1:]}" parent="${parent}" rig="${rig}"
+      <xacro:multicam_camera names="${names[1:]}" parent="${parent}" rig="${rig}"
                               topic_prefix="${topic_prefix}" frame_prefix="${frame_prefix}"/>
     </xacro:if>
   </xacro:macro>
 
-  <xacro:macro name="multicam8" params="parent rig_file topic_prefix frame_prefix">
+  <xacro:macro name="multicam" params="parent rig_file topic_prefix frame_prefix">
     <xacro:property name="rig" value="${xacro.load_yaml(rig_file)['/**/multicam_tf']['ros__parameters']}"/>
-    <xacro:multicam8_camera names="${rig['cameras']['names']}" parent="${parent}" rig="${rig}"
+    <xacro:multicam_camera names="${rig['cameras']['names']}" parent="${parent}" rig="${rig}"
                             topic_prefix="${topic_prefix}" frame_prefix="${frame_prefix}"/>
   </xacro:macro>
 

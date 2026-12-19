@@ -6,9 +6,9 @@
   <arg name="sitl_param_file" default="ardusupri_extnav.params" description="Extra ArduSub param file name, resolved inside param_dir"/>
   <arg name="imu_file" default="imu_converter.yaml" description="imu_converter config file name, resolved inside param_dir"/>
   <arg name="depth_file" default="depth_converter.yaml" description="depth_converter config file name, resolved inside param_dir"/>
-  <arg name="multicam_layout" default="paired" description="8 camera rig layout: paired, ring or hybrid"/>
-  <arg name="multicam_file" default="multicam8_$(var multicam_layout).yaml" description="8 camera rig layout and image settings, resolved inside param_dir"/>
-  <arg name="multicam_bridge_file" default="multicam8_$(var multicam_layout)_bridge.yaml" description="8 camera rig bridge file name, resolved inside param_dir"/>
+  <arg name="multicam_layout" default="paired" description="Multi camera rig layout: paired, ring or hybrid"/>
+  <arg name="multicam_file" default="multicam_$(var multicam_layout).yaml" description="Multi camera rig layout and image settings, resolved inside param_dir"/>
+  <arg name="multicam_bridge_file" default="multicam_$(var multicam_layout)_bridge.yaml" description="Multi camera rig bridge file name, resolved inside param_dir"/>
   <arg name="apriltag_spawn_file" default="spawn_apriltag.yaml" description="AprilTag spawn pose file name, resolved inside param_dir"/>
   <arg name="apriltag_bridge_file" default="apriltag_bridge.yaml" description="AprilTag bridge file name, resolved inside param_dir"/>
 
@@ -22,7 +22,7 @@
   <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
   <arg name="sensor_noise" default="true" description="IMU noise of the D455, false for ideal data"/>
   <arg name="use_d455" default="true" description="Mount the D455"/>
-  <arg name="use_multicam" default="false" description="Mount the 8 camera AR0234 rig, layout from multicam_file"/>
+  <arg name="use_multicam" default="false" description="Mount the AR0234 multi camera rig, layout from multicam_file"/>
 
   <arg name="use_sitl" default="true" description="Start ArduSub SITL"/>
   <arg name="use_bridge" default="true" description="Start ros_gz_bridge"/>
