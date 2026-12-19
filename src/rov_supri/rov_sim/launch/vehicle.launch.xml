@@ -17,7 +17,7 @@
   <arg name="sitl_param_file" default="ardusupri.params"/>
   <arg name="imu_file" default="imu_converter.yaml"/>
   <arg name="depth_file" default="depth_converter.yaml"/>
-  <arg name="multicam_layout" default="paired" description="Multi camera rig layout: paired, ring or hybrid"/>
+  <arg name="multicam_layout" default="paired" description="Multi camera rig layout: rig8, rig5, paired, ring or hybrid"/>
   <arg name="multicam_file" default="multicam_$(var multicam_layout).yaml"/>
   <arg name="multicam_bridge_file" default="multicam_$(var multicam_layout)_bridge.yaml"/>
 
