@@ -9,7 +9,7 @@
   <xacro:arg name="sensor_noise" default="true"/>
   <xacro:arg name="use_d455" default="true"/>
   <xacro:arg name="use_multicam" default="false"/>
-  <xacro:arg name="multicam_file" default="$(find rov_sim)/config/multicam_paired.yaml"/>
+  <xacro:arg name="multicam_file" default="$(find rov_sim)/config/multicam_rig8.yaml"/>
 
   <xacro:include filename="$(find rov_sim)/templates/thruster.xacro"/>
   <xacro:include filename="$(find rov_sim)/templates/d455.xacro"/>
