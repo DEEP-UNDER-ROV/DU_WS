@@ -2,13 +2,20 @@
   <arg name="use_sim" default="false"/>
   <arg name="use_perception" default="true"/>
   <arg name="use_ibvs" default="false" description="Run the IBVS controller (ibvs2)"/>
-  <arg name="param_dir" default="$(find-pkg-share rov_bringup)/config"/>
+
+  <arg name="config_dir" default="$(find-pkg-share rov_bringup)/config"/>
+  <let name="profile" value="sim" if="$(var use_sim)"/>
+  <let name="profile" value="real" unless="$(var use_sim)"/>
+  <arg name="perception_param_dir" default="$(var config_dir)/perception/$(var profile)"/>
+  <arg name="control_param_dir" default="$(var config_dir)/control"/>
+  <arg name="ibvs_file" default="ibvs.yaml"/>
 
   <!-- interface -->
   <arg name="world" default="sand_seabed"/>
   <arg name="instance" default="0"/>
   <arg name="use_d455" default="true"/>
   <arg name="use_multicam" default="false"/>
+  <arg name="multicam_layout" default="rig8" description="rig8, rig5, paired, ring or hybrid"/>
   <arg name="use_mavproxy" default="false"/>
   <arg name="use_tag_teleop" default="false" description="Drive the sim AprilTag from an xterm teleop"/>
   <arg name="tag_id" default="0"/>
@@ -23,37 +30,46 @@
   <arg name="use_tag_velocity" default="true"/>
   <arg name="use_slam" default="false"/>
   <arg name="use_rviz" default="false"/>
-  <arg name="enable_stream" default="true"/>
+  <arg name="use_streamer" default="true"/>
 
-  <include file="$(find-pkg-share rov_bringup)/launch/rov.launch.xml">
-    <arg name="use_sim" value="$(var use_sim)"/>
-    <arg name="param_dir" value="$(var param_dir)"/>
-    <arg name="world" value="$(var world)"/>
-    <arg name="instance" value="$(var instance)"/>
-    <arg name="use_d455" value="$(var use_d455)"/>
-    <arg name="use_multicam" value="$(var use_multicam)"/>
-    <arg name="use_mavproxy" value="$(var use_mavproxy)"/>
-    <arg name="use_apriltag" value="$(var use_apriltag)"/>
-    <arg name="use_tag_teleop" value="$(var use_tag_teleop)"/>
-    <arg name="tag_id" value="$(var tag_id)"/>
-    <arg name="tag_size" value="$(var tag_size)"/>
-    <arg name="real_fc_url" value="$(var real_fc_url)"/>
-  </include>
+  <group>
+    <include file="$(find-pkg-share rov_bringup)/launch/rov.launch.xml">
+      <arg name="use_sim" value="$(var use_sim)"/>
+      <arg name="config_dir" value="$(var config_dir)"/>
+      <arg name="world" value="$(var world)"/>
+      <arg name="instance" value="$(var instance)"/>
+      <arg name="use_d455" value="$(var use_d455)"/>
+      <arg name="use_multicam" value="$(var use_multicam)"/>
+      <arg name="multicam_layout" value="$(var multicam_layout)"/>
+      <arg name="use_mavproxy" value="$(var use_mavproxy)"/>
+      <arg name="use_apriltag" value="$(var use_apriltag)"/>
+      <arg name="use_tag_teleop" value="$(var use_tag_teleop)"/>
+      <arg name="tag_id" value="$(var tag_id)"/>
+      <arg name="tag_size" value="$(var tag_size)"/>
+      <arg name="real_fc_url" value="$(var real_fc_url)"/>
+    </include>
+  </group>
 
-  <include file="$(find-pkg-share rov_bringup)/launch/perception.launch.xml" if="$(var use_perception)">
-    <arg name="use_sim" value="$(var use_sim)"/>
-    <arg name="param_dir" value="$(var param_dir)/perception"/>
-    <arg name="use_camera" value="$(var use_camera)"/>
-    <arg name="use_correction" value="$(var use_correction)"/>
-    <arg name="use_depth_estimation" value="$(var use_depth_estimation)"/>
-    <arg name="use_apriltag" value="$(var use_apriltag)"/>
-    <arg name="use_tag_velocity" value="$(var use_tag_velocity)"/>
-    <arg name="use_slam" value="$(var use_slam)"/>
-    <arg name="use_rviz" value="$(var use_rviz)"/>
-    <arg name="enable_stream" value="$(var enable_stream)"/>
-  </include>
+  <group>
+    <include file="$(find-pkg-share rov_bringup)/launch/perception.launch.xml" if="$(var use_perception)">
+      <arg name="use_sim" value="$(var use_sim)"/>
+      <arg name="param_dir" value="$(var perception_param_dir)"/>
+      <arg name="use_camera" value="$(var use_camera)"/>
+      <arg name="use_correction" value="$(var use_correction)"/>
+      <arg name="use_depth_estimation" value="$(var use_depth_estimation)"/>
+      <arg name="use_apriltag" value="$(var use_apriltag)"/>
+      <arg name="use_tag_velocity" value="$(var use_tag_velocity)"/>
+      <arg name="use_slam" value="$(var use_slam)"/>
+      <arg name="use_rviz" value="$(var use_rviz)"/>
+      <arg name="use_streamer" value="$(var use_streamer)"/>
+    </include>
+  </group>
 
-  <node pkg="ibvs" exec="ibvs2" name="ibvs" output="screen" if="$(var use_ibvs)">
-    <param name="use_sim_time" value="$(var use_sim)"/>
-  </node>
+  <group>
+    <include file="$(find-pkg-share ibvs)/launch/ibvs.launch.xml" if="$(var use_ibvs)">
+      <arg name="param_dir" value="$(var control_param_dir)"/>
+      <arg name="ibvs_file" value="$(var ibvs_file)"/>
+      <arg name="use_sim" value="$(var use_sim)"/>
+    </include>
+  </group>
 </launch>

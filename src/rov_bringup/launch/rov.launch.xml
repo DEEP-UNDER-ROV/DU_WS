@@ -1,30 +1,34 @@
 <launch>
   <arg name="use_sim" default="false" description="true: start the simulation from rov_sim and connect MAVROS to it"/>
 
-  <arg name="param_dir" default="$(find-pkg-share rov_bringup)/config"/>
+  <arg name="config_dir" default="$(find-pkg-share rov_bringup)/config"/>
   <!-- rov_sim -->
-  <arg name="spawn_file" default="sim/spawn_vehicle.yaml"/>
-  <arg name="bridge_file" default="sim/bridge.yaml"/>
-  <arg name="sitl_param_file" default="sim/ardusupri_extnav.params"/>
-  <arg name="imu_file" default="sim/imu_converter.yaml"/>
-  <arg name="depth_file" default="sim/depth_converter.yaml"/>
-  <arg name="apriltag_spawn_file" default="sim/spawn_apriltag.yaml"/>
-  <arg name="apriltag_bridge_file" default="sim/apriltag_bridge.yaml"/>
-  <arg name="multicam_file" default="sim/multicam8.yaml" description="8 camera rig layout and image settings, resolved inside param_dir"/>
-  <arg name="multicam_bridge_file" default="sim/multicam8_bridge.yaml" description="8 camera rig bridge file name, resolved inside param_dir"/>
+  <arg name="sim_param_dir" default="$(var config_dir)/sim"/>
+  <arg name="ardu_param_dir" default="$(var config_dir)/sim/params"/>
+  <arg name="spawn_file" default="spawn_vehicle.yaml"/>
+  <arg name="bridge_file" default="bridge.yaml"/>
+  <arg name="sitl_param_file" default="ardusupri_extnav.params"/>
+  <arg name="imu_converter_file" default="imu_converter.yaml"/>
+  <arg name="depth_converter_file" default="depth_converter.yaml"/>
+  <arg name="apriltag_spawn_file" default="spawn_apriltag.yaml"/>
+  <arg name="apriltag_bridge_file" default="apriltag_bridge.yaml"/>
+  <arg name="multicam_layout" default="rig8" description="Multi camera rig layout: rig8, rig5, paired, ring or hybrid"/>
+  <arg name="multicam_file" default="multicam_$(var multicam_layout).yaml"/>
+  <arg name="multicam_bridge_file" default="multicam_$(var multicam_layout)_bridge.yaml"/>
   <!-- rov_mavros -->
-  <arg name="pluginlists_file" default="mavros/apm_pluginlist.yaml"/>
-  <arg name="apm_config_file" default="mavros/apm_config.yaml"/>
-  <arg name="mavros_param_file" default="mavros/mavros.yaml"/>
-  <arg name="slam_mavros_file" default="mavros/slam_to_mavros.yaml"/>
-  <arg name="message_rates_file" default="mavros/message_rates.yaml"/>
+  <arg name="mavros_param_dir" default="$(var config_dir)/mavros"/>
+  <arg name="pluginlists_file" default="apm_pluginlist.yaml"/>
+  <arg name="apm_config_file" default="apm_config.yaml"/>
+  <arg name="mavros_param_file" default="mavros.yaml"/>
+  <arg name="slam_to_mavros_file" default="slam_to_mavros.yaml"/>
+  <arg name="message_rates_file" default="message_rates.yaml"/>
 
   <!-- rov_sim -->
   <arg name="world" default="sand_seabed" description="World name inside rov_sim/worlds"/>
   <arg name="instance" default="0" description="ArduSub instance ID"/>
   <arg name="sysid" default="$(eval '$(var instance) + 1')" description="MAVLink system ID, instance + 1 like --auto-sysid"/>
   <arg name="use_d455" default="true" description="Mount the D455"/>
-  <arg name="use_multicam" default="false" description="Mount the 8 camera AR0234 rig, layout from multicam_file"/>
+  <arg name="use_multicam" default="false" description="Mount the AR0234 multi camera rig, layout from multicam_layout"/>
   <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link; y 0.0475 centres the camera body"/>
   <arg name="camera_depth" default="false" description="Simulate the D455 depth stream; the real ROV runs with depth off"/>
   <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
@@ -49,33 +53,38 @@
        default="$(eval '\'127.0.0.1:14550\' if \'$(var use_sim)\' == \'true\' else \'192.168.2.1:14550\'')"
        description="GCS ip:port, localhost in sim, the ROV network on the real vehicle"/>
 
-  <include file="$(find-pkg-share rov_sim)/launch/rov_sim.launch.xml" if="$(var use_sim)">
-    <arg name="param_dir" value="$(var param_dir)"/>
-    <arg name="spawn_file" value="$(var spawn_file)"/>
-    <arg name="bridge_file" value="$(var bridge_file)"/>
-    <arg name="sitl_param_file" value="$(var sitl_param_file)"/>
-    <arg name="imu_file" value="$(var imu_file)"/>
-    <arg name="depth_file" value="$(var depth_file)"/>
-    <arg name="world" value="$(var world)"/>
-    <arg name="instance" value="$(var instance)"/>
-    <arg name="sysid" value="$(var sysid)"/>
-    <arg name="camera_pose" value="$(var camera_pose)"/>
-    <arg name="camera_depth" value="$(var camera_depth)"/>
-    <arg name="camera_color" value="$(var camera_color)"/>
-    <arg name="sensor_noise" value="$(var sensor_noise)"/>
-    <arg name="use_d455" value="$(var use_d455)"/>
-    <arg name="use_multicam" value="$(var use_multicam)"/>
-    <arg name="use_bridge" value="$(var use_bridge)"/>
-    <arg name="use_tf" value="$(var use_tf)"/>
-    <arg name="use_mavproxy" value="$(var use_mavproxy)"/>
-    <arg name="use_map" value="$(var use_map)"/>
-    <arg name="use_console" value="$(var use_console)"/>
-    <arg name="apriltag_spawn_file" value="$(var apriltag_spawn_file)"/>
-    <arg name="apriltag_bridge_file" value="$(var apriltag_bridge_file)"/>
-    <arg name="use_apriltag" value="$(var use_apriltag)"/>
-    <arg name="tag_id" value="$(var tag_id)"/>
-    <arg name="tag_size" value="$(var tag_size)"/>
-  </include>
+  <group>
+    <include file="$(find-pkg-share rov_sim)/launch/rov_sim.launch.xml" if="$(var use_sim)">
+      <arg name="param_dir" value="$(var sim_param_dir)"/>
+      <arg name="ardu_param_dir" value="$(var ardu_param_dir)"/>
+      <arg name="spawn_file" value="$(var spawn_file)"/>
+      <arg name="bridge_file" value="$(var bridge_file)"/>
+      <arg name="sitl_param_file" value="$(var sitl_param_file)"/>
+      <arg name="imu_file" value="$(var imu_converter_file)"/>
+      <arg name="depth_file" value="$(var depth_converter_file)"/>
+      <arg name="multicam_file" value="$(var multicam_file)"/>
+      <arg name="multicam_bridge_file" value="$(var multicam_bridge_file)"/>
+      <arg name="world" value="$(var world)"/>
+      <arg name="instance" value="$(var instance)"/>
+      <arg name="sysid" value="$(var sysid)"/>
+      <arg name="camera_pose" value="$(var camera_pose)"/>
+      <arg name="camera_depth" value="$(var camera_depth)"/>
+      <arg name="camera_color" value="$(var camera_color)"/>
+      <arg name="sensor_noise" value="$(var sensor_noise)"/>
+      <arg name="use_d455" value="$(var use_d455)"/>
+      <arg name="use_multicam" value="$(var use_multicam)"/>
+      <arg name="use_bridge" value="$(var use_bridge)"/>
+      <arg name="use_tf" value="$(var use_tf)"/>
+      <arg name="use_mavproxy" value="$(var use_mavproxy)"/>
+      <arg name="use_map" value="$(var use_map)"/>
+      <arg name="use_console" value="$(var use_console)"/>
+      <arg name="apriltag_spawn_file" value="$(var apriltag_spawn_file)"/>
+      <arg name="apriltag_bridge_file" value="$(var apriltag_bridge_file)"/>
+      <arg name="use_apriltag" value="$(var use_apriltag)"/>
+      <arg name="tag_id" value="$(var tag_id)"/>
+      <arg name="tag_size" value="$(var tag_size)"/>
+    </include>
+  </group>
 
   <group if="$(var use_sim)">
     <group if="$(var use_apriltag)">
@@ -86,17 +95,19 @@
     </group>
   </group>
 
-  <include file="$(find-pkg-share rov_mavros)/launch/rov_mavros.launch.xml">
-    <arg name="param_dir" value="$(var param_dir)"/>
-    <arg name="pluginlists_file" value="$(var pluginlists_file)"/>
-    <arg name="apm_config_file" value="$(var apm_config_file)"/>
-    <arg name="mavros_param_file" value="$(var mavros_param_file)"/>
-    <arg name="slam_mavros_file" value="$(var slam_mavros_file)"/>
-    <arg name="message_rates_file" value="$(var message_rates_file)"/>
-    <arg name="use_sim" value="$(var use_sim)"/>
-    <arg name="sim_url" value="$(var sim_url)"/>
-    <arg name="gcs_ip" value="$(var gcs_ip)"/>
-    <arg name="target_system_id" value="$(var sysid)"/>
-    <arg name="real_fc_url" value="$(var real_fc_url)"/>
-  </include>
+  <group>
+    <include file="$(find-pkg-share rov_mavros)/launch/rov_mavros.launch.xml">
+      <arg name="param_dir" value="$(var mavros_param_dir)"/>
+      <arg name="pluginlists_file" value="$(var pluginlists_file)"/>
+      <arg name="apm_config_file" value="$(var apm_config_file)"/>
+      <arg name="mavros_param_file" value="$(var mavros_param_file)"/>
+      <arg name="slam_to_mavros_file" value="$(var slam_to_mavros_file)"/>
+      <arg name="message_rates_file" value="$(var message_rates_file)"/>
+      <arg name="use_sim" value="$(var use_sim)"/>
+      <arg name="sim_url" value="$(var sim_url)"/>
+      <arg name="gcs_ip" value="$(var gcs_ip)"/>
+      <arg name="target_system_id" value="$(var sysid)"/>
+      <arg name="real_fc_url" value="$(var real_fc_url)"/>
+    </include>
+  </group>
 </launch>

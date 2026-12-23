@@ -1,29 +1,35 @@
 <launch>
-  <arg name="enable_color" default="true" />
-  <arg name="enable_depth" default="true" />
-  <arg name="use_sim" default="false" />
-  <arg name="use_camera" default="true" />
-  <arg name="use_slam" default="false" />
-  <arg name="use_rviz" default="false" />
-  <arg name="use_correction" default="true" />
-  <arg name="use_depth_estimation" default="true" />
-  <arg name="use_apriltag" default="true" />
-  <arg name="use_tag_velocity" default="true" />
-  <arg name="enable_stream" default="true" />
-  <arg name="param_dir" default="$(find-pkg-share rov_bringup)/config/perception"/>
-  <arg name="remapper_file" default="image_remapper.yaml" />
-  <arg name="streamer_file" default="streamer.yaml"/>
+  <arg name="use_sim" default="false"/>
+  <arg name="use_camera" default="true"/>
+  <arg name="use_correction" default="true"/>
+  <arg name="use_depth_estimation" default="true"/>
+  <arg name="use_streamer" default="true"/>
+  <arg name="use_apriltag" default="true"/>
+  <arg name="use_tag_velocity" default="true"/>
+  <arg name="use_slam" default="false"/>
+  <arg name="use_rviz" default="false"/>
+
+  <let name="profile" value="sim" if="$(var use_sim)"/>
+  <let name="profile" value="real" unless="$(var use_sim)"/>
+  <arg name="param_dir" default="$(find-pkg-share rov_bringup)/config/perception/$(var profile)"/>
+  <!-- jir_image_remapper -->
+  <arg name="remapper_file" default="jir_image_remapper.yaml"/>
   <arg name="left_map_file" default="map_left.yaml"/>
   <arg name="right_map_file" default="map_right.yaml"/>
+  <!-- rov_vision -->
+  <arg name="rs_cam_file" default="rs_cam.yaml"/>
+  <arg name="imu_filter_file" default="imu_filter.yaml"/>
   <arg name="camera_file" default="camera.yaml"/>
   <arg name="depth_estimation_file" default="depth_estimation.yaml"/>
-  <arg name="imu_file" default="imu.yaml"/>
-  <arg name="orb_slam3_file" default="orb_slam3.yaml"/>
+  <arg name="streamer_file" default="streamer.yaml"/>
   <arg name="left_camera_file" default="left_camera.yaml"/>
   <arg name="right_camera_file" default="right_camera.yaml"/>
   <arg name="stereo_file" default="stereo_params.yaml"/>
   <arg name="apriltag_file" default="apriltag.yaml"/>
   <arg name="velocity_file" default="tag_velocity_estimator.yaml"/>
+  <!-- rov_slam -->
+  <arg name="imu_file" default="imu.yaml"/>
+  <arg name="orb_slam3_file" default="orb_slam3.yaml"/>
   <arg name="mask_dir" default="$(find-pkg-share rov_bringup)/mask"/>
   <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
@@ -35,23 +41,13 @@
   <arg name="imu_topic" default="/camera/imu"/>
 
   <group unless="$(var use_sim)">
-    <group if="$(var use_correction)">
-      <include file="$(find-pkg-share jir_image_remapper)/launch/stereo_remapper.launch.xml">
-        <arg name="param_dir"     value="$(var param_dir)"/>
-        <arg name="config_file"   value="$(var remapper_file)"/>
-        <arg name="left_map_file" value="$(var left_map_file)"/>
-        <arg name="right_map_file" value="$(var right_map_file)"/>
-      </include>
-    </group>
-    <group if="$(var use_camera)">
-      <include file="$(find-pkg-share rov_vision)/launch/rs_cam.launch.py">
-        <arg name="enable_color" value="$(var enable_color)" />
-      </include>
-    </group>
+    <include file="$(find-pkg-share jir_image_remapper)/launch/jir_image_remapper.launch.xml" if="$(var use_correction)">
+      <arg name="param_dir" value="$(var param_dir)"/>
+      <arg name="remapper_file" value="$(var remapper_file)"/>
+      <arg name="left_map_file" value="$(var left_map_file)"/>
+      <arg name="right_map_file" value="$(var right_map_file)"/>
+    </include>
   </group>
-
-  <let name="sim_param_dir" value="$(find-pkg-share rov_bringup)/config/sim/perception" if="$(var use_sim)"/>
-  <let name="sim_param_dir" value="$(var param_dir)" unless="$(var use_sim)"/>
 
   <group if="$(var use_sim)">
     <node pkg="topic_tools" exec="relay" name="left_ir_relay" output="screen"
@@ -60,26 +56,14 @@
           args="/camera/infra2/image_rect_raw /corrected/right/image_raw"/>
   </group>
 
-  <group if="$(var use_depth_estimation)">
-    <include file="$(find-pkg-share rov_vision)/launch/depth_estimation.launch.xml">
+  <group>
+    <include file="$(find-pkg-share rov_vision)/launch/rov_vision.launch.xml">
       <arg name="param_dir" value="$(var param_dir)"/>
+      <arg name="rs_cam_file" value="$(var rs_cam_file)"/>
+      <arg name="imu_filter_file" value="$(var imu_filter_file)"/>
       <arg name="camera_file" value="$(var camera_file)"/>
       <arg name="depth_estimation_file" value="$(var depth_estimation_file)"/>
-      <arg name="use_sim_time" value="$(var use_sim)"/>
-    </include>
-  </group>
-
-  <group if="$(var enable_stream)">
-    <include file="$(find-pkg-share rov_vision)/launch/streamer.launch.xml">
-      <arg name="param_dir" value="$(var param_dir)"/>
       <arg name="streamer_file" value="$(var streamer_file)"/>
-    </include>
-  </group>
-
-  <group if="$(var use_apriltag)">
-    <include file="$(find-pkg-share rov_bringup)/launch/apriltag.launch.xml">
-      <arg name="use_sim" value="$(var use_sim)"/>
-      <arg name="param_dir" value="$(var sim_param_dir)"/>
       <arg name="left_camera_file" value="$(var left_camera_file)"/>
       <arg name="right_camera_file" value="$(var right_camera_file)"/>
       <arg name="stereo_file" value="$(var stereo_file)"/>
@@ -89,29 +73,29 @@
       <arg name="right_image_topic" value="$(var right_image_topic)"/>
       <arg name="left_info_topic" value="$(var left_info_topic)"/>
       <arg name="right_info_topic" value="$(var right_info_topic)"/>
-      <arg name="use_velocity" value="$(var use_tag_velocity)"/>
+      <arg name="use_camera" value="$(var use_camera)"/>
+      <arg name="use_depth_estimation" value="$(var use_depth_estimation)"/>
+      <arg name="use_streamer" value="$(var use_streamer)"/>
+      <arg name="use_apriltag" value="$(var use_apriltag)"/>
+      <arg name="use_tag_velocity" value="$(var use_tag_velocity)"/>
+      <arg name="use_sim" value="$(var use_sim)"/>
     </include>
   </group>
 
-  <!-- slam -->
   <group if="$(var use_slam)">
-    <include file="$(find-pkg-share perception_bringup)/launch/rov_slam_stereo_inertial.launch.xml">
-      <arg name="param_dir" value="$(var sim_param_dir)"/>
+    <include file="$(find-pkg-share rov_slam)/launch/rov_slam.launch.xml">
+      <arg name="param_dir" value="$(var param_dir)"/>
       <arg name="camera_file" value="$(var camera_file)"/>
       <arg name="imu_file" value="$(var imu_file)"/>
       <arg name="orb_slam3_file" value="$(var orb_slam3_file)"/>
       <arg name="mask_dir" value="$(var mask_dir)"/>
       <arg name="vocabulary_dir" value="$(var vocabulary_dir)"/>
       <arg name="vocabulary_file" value="$(var vocabulary_file)"/>
-      <arg name="use_sim" value="$(var use_sim)"/>
       <arg name="left_image_topic" value="$(var left_image_topic)"/>
       <arg name="right_image_topic" value="$(var right_image_topic)"/>
       <arg name="imu_topic" value="$(var imu_topic)"/>
+      <arg name="use_rviz" value="$(var use_rviz)"/>
+      <arg name="use_sim" value="$(var use_sim)"/>
     </include>
-    <node pkg="rviz2" exec="rviz2" name="rviz2" output="screen"
-          args="-d $(find-pkg-share perception_bringup)/rviz/orbslam.rviz"
-          if="$(var use_rviz)">
-      <param name="use_sim_time" value="$(var use_sim)"/>
-    </node>
   </group>
 </launch>

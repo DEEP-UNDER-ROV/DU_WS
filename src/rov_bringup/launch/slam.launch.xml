@@ -2,10 +2,9 @@
   <arg name="use_sim" default="false"/>
   <arg name="use_rviz" default="true"/>
 
-  <let name="profile_dir" value="$(find-pkg-share rov_bringup)/config/sim" if="$(var use_sim)"/>
-  <let name="profile_dir" value="$(find-pkg-share rov_bringup)/config/perception" unless="$(var use_sim)"/>
-
-  <arg name="param_dir" default="$(var profile_dir)"/>
+  <let name="profile" value="sim" if="$(var use_sim)"/>
+  <let name="profile" value="real" unless="$(var use_sim)"/>
+  <arg name="param_dir" default="$(find-pkg-share rov_bringup)/config/perception/$(var profile)"/>
   <arg name="camera_file" default="camera.yaml"/>
   <arg name="imu_file" default="imu.yaml"/>
   <arg name="orb_slam3_file" default="orb_slam3.yaml"/>
@@ -17,7 +16,7 @@
   <arg name="right_image_topic" default="/corrected/right/image_raw"/>
   <arg name="imu_topic" default="/camera/imu"/>
 
-  <include file="$(find-pkg-share perception_bringup)/launch/rov_slam_stereo_inertial.launch.xml">
+  <include file="$(find-pkg-share rov_slam)/launch/rov_slam.launch.xml">
     <arg name="param_dir" value="$(var param_dir)"/>
     <arg name="camera_file" value="$(var camera_file)"/>
     <arg name="imu_file" value="$(var imu_file)"/>
@@ -25,15 +24,10 @@
     <arg name="mask_dir" value="$(var mask_dir)"/>
     <arg name="vocabulary_dir" value="$(var vocabulary_dir)"/>
     <arg name="vocabulary_file" value="$(var vocabulary_file)"/>
-    <arg name="use_sim" value="$(var use_sim)"/>
     <arg name="left_image_topic" value="$(var left_image_topic)"/>
     <arg name="right_image_topic" value="$(var right_image_topic)"/>
     <arg name="imu_topic" value="$(var imu_topic)"/>
+    <arg name="use_rviz" value="$(var use_rviz)"/>
+    <arg name="use_sim" value="$(var use_sim)"/>
   </include>
-
-  <node pkg="rviz2" exec="rviz2" name="rviz2" output="screen"
-        args="-d $(find-pkg-share perception_bringup)/rviz/orbslam.rviz"
-        if="$(var use_rviz)">
-    <param name="use_sim_time" value="$(var use_sim)"/>
-  </node>
 </launch>
