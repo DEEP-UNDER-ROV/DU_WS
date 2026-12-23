@@ -1,6 +1,6 @@
 <launch>
-  <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
-  <arg name="sitl_param_file" default="ardusupri.params" description="Extra ArduSub param file, resolved inside param_dir"/>
+  <arg name="ardu_param_dir" default="$(find-pkg-share rov_sim)/params" description="Directory of the ArduSub .params files"/>
+  <arg name="sitl_param_file" default="ardusupri.params" description="Extra ArduSub param file, resolved inside ardu_param_dir"/>
   <arg name="instance" default="0" description="SITL instance: JSON port 9002 + 10 * instance, SITL UDP 5760 + 10 * instance, MAVProxy out 14550 + 10 * instance"/>
   <arg name="sysid" default="$(eval '$(var instance) + 1')" description="MAVLink system ID, instance + 1 like --auto-sysid"/>
   <arg name="sitl_dir" default="$(env HOME)/.ros/rov_sim/sitl_$(var instance)"
@@ -29,7 +29,7 @@
       --sysid $(var sysid)
       --use-dir $(var sitl_dir)
       --custom-location=$(var location)
-      --add-param-file $(var param_dir)/$(var sitl_param_file)
+      --add-param-file $(var ardu_param_dir)/$(var sitl_param_file)
       $(var no_mavproxy_flag)
       $(var udp_flag)
       $(var map_flag)

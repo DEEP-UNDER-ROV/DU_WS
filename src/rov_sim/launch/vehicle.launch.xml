@@ -14,6 +14,7 @@
   <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"/>
   <arg name="spawn_file" default="spawn_vehicle.yaml"/>
   <arg name="bridge_file" default="bridge.yaml"/>
+  <arg name="ardu_param_dir" default="$(find-pkg-share rov_sim)/params" description="Directory of the ArduSub .params files"/>
   <arg name="sitl_param_file" default="ardusupri.params"/>
   <arg name="imu_file" default="imu_converter.yaml"/>
   <arg name="depth_file" default="depth_converter.yaml"/>
@@ -82,7 +83,7 @@
   </group>
 
   <include file="$(find-pkg-share rov_sim)/launch/sitl.launch.xml" if="$(var use_sitl)">
-    <arg name="param_dir" value="$(var param_dir)"/>
+    <arg name="ardu_param_dir" value="$(var ardu_param_dir)"/>
     <arg name="sitl_param_file" value="$(var sitl_param_file)"/>
     <arg name="instance" value="$(var instance)"/>
     <arg name="sysid" value="$(var sysid)"/>

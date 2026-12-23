@@ -101,7 +101,7 @@ endif()
 install(PROGRAMS scripts/apriltag_sdf.py DESTINATION lib/${PROJECT_NAME})
 
 install(
-  DIRECTORY config launch models templates worlds
+  DIRECTORY config launch models params templates worlds
   DESTINATION share/${PROJECT_NAME}
   PATTERN "*~" EXCLUDE)
 

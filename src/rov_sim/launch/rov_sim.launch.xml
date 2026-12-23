@@ -1,9 +1,10 @@
 <launch>
   <arg name="param_dir" default="$(find-pkg-share rov_sim)/config"
-       description="Directory with the spawn, bridge and ArduSub param files"/>
+       description="Directory with the spawn, bridge and converter files"/>
+  <arg name="ardu_param_dir" default="$(find-pkg-share rov_sim)/params" description="Directory of the ArduSub .params files"/>
   <arg name="spawn_file" default="spawn_vehicle.yaml" description="Spawn pose file name, resolved inside param_dir"/>
   <arg name="bridge_file" default="bridge.yaml" description="ros_gz_bridge config file name, resolved inside param_dir"/>
-  <arg name="sitl_param_file" default="ardusupri_extnav.params" description="Extra ArduSub param file name, resolved inside param_dir"/>
+  <arg name="sitl_param_file" default="ardusupri_extnav.params" description="Extra ArduSub param file name, resolved inside ardu_param_dir"/>
   <arg name="imu_file" default="imu_converter.yaml" description="imu_converter config file name, resolved inside param_dir"/>
   <arg name="depth_file" default="depth_converter.yaml" description="depth_converter config file name, resolved inside param_dir"/>
   <arg name="multicam_layout" default="rig8" description="Multi camera rig layout: rig8, rig5, paired, ring or hybrid"/>
@@ -55,6 +56,7 @@
     <arg name="param_dir" value="$(var param_dir)"/>
     <arg name="spawn_file" value="$(var spawn_file)"/>
     <arg name="bridge_file" value="$(var bridge_file)"/>
+    <arg name="ardu_param_dir" value="$(var ardu_param_dir)"/>
     <arg name="sitl_param_file" value="$(var sitl_param_file)"/>
     <arg name="imu_file" value="$(var imu_file)"/>
     <arg name="depth_file" value="$(var depth_file)"/>
