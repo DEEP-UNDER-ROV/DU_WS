@@ -1,22 +1,22 @@
 [submodule "src/rov_control/IBVS_Observer-based_Controller"]
-	path = src/rov_control/IBVS_Observer-based_Controller
+	path = src/rov_control/ibvs
 	url = https://github.com/DEEP-UNDER-ROV/IBVS_Observer-based_Controller.git
 [submodule "src/rov_perception"]
 	path = src/rov_perception
 	url = https://github.com/DEEP-UNDER-ROV/DU_Perception.git
 [submodule "src/rov_supri/thirdparty/Ardusupri"]
-	path = src/rov_supri/thirdparty/Ardusupri
+	path = src/thirdparty/Ardusupri
 	url = https://github.com/DEEP-UNDER-ROV/Ardusupri.git
     branch = pid_att
 [submodule "src/rov_supri/thirdparty/ardupilot_gazebo"]
-	path = src/rov_supri/thirdparty/ardupilot_gazebo
+	path = src/thirdparty/ardupilot_gazebo
 	url = https://github.com/ArduPilot/ardupilot_gazebo.git
 [submodule "src/rov_supri/thirdparty/mavros"]
-	path = src/rov_supri/thirdparty/mavros
+	path = src/thirdparty/mavros
 	url = https://github.com/DEEP-UNDER-ROV/mavros.git
 [submodule "src/rov_supri/thirdparty/realsense/librealsense"]
-	path = src/rov_supri/thirdparty/realsense/librealsense
+	path = src/thirdparty/realsense/librealsense
 	url = https://github.com/DEEP-UNDER-ROV/librealsense.git
 [submodule "src/rov_supri/thirdparty/realsense/realsense-ros"]
-	path = src/rov_supri/thirdparty/realsense/realsense-ros
+	path = src/thirdparty/realsense/realsense-ros
 	url = https://github.com/realsenseai/realsense-ros.git
