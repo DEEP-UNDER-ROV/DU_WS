@@ -24,7 +24,7 @@
   <arg name="use_camera" default="true"/>
   <arg name="use_correction" default="true"/>
   <arg name="use_depth_estimation" default="true"/>
-  <arg name="use_apriltag" default="true" description="Run AprilTag detection and stereo triangulation"/>
+  <arg name="use_apriltag" default="false" description="Run AprilTag detection and stereo triangulation"/>
   <arg name="use_tag_velocity" default="true"/>
   <arg name="use_slam" default="false"/>
   <arg name="use_rviz" default="false"/>
