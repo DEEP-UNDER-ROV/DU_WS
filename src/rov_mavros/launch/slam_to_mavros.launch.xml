@@ -1,12 +1,10 @@
 <launch>
-  <arg name="param_dir" default="$(find-pkg-share rov_mavros)/config"
-       description="Directory that contains the parameter file"/>
-  <arg name="param_file" default="slam_to_mavros.yaml"
-       description="Parameter file name, resolved inside param_dir"/>
+  <arg name="param_dir" default="$(find-pkg-share rov_mavros)/config"/>
+  <arg name="slam_to_mavros_file" default="slam_to_mavros.yaml"/>
   <arg name="use_sim" default="false"/>
 
   <node pkg="rov_mavros" exec="slam_to_mavros" name="slam_to_mavros" output="screen">
-    <param from="$(var param_dir)/$(var param_file)"/>
+    <param from="$(var param_dir)/$(var slam_to_mavros_file)"/>
     <param name="use_sim_time" value="$(var use_sim)"/>
   </node>
 </launch>
