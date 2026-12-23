@@ -7,8 +7,6 @@
   <let name="profile" value="sim" if="$(var use_sim)"/>
   <let name="profile" value="real" unless="$(var use_sim)"/>
   <arg name="perception_param_dir" default="$(var config_dir)/perception/$(var profile)"/>
-  <arg name="control_param_dir" default="$(var config_dir)/control"/>
-  <arg name="ibvs_file" default="ibvs.yaml"/>
 
   <!-- interface -->
   <arg name="world" default="sand_seabed"/>
@@ -65,11 +63,7 @@
     </include>
   </group>
 
-  <group>
-    <include file="$(find-pkg-share ibvs)/launch/ibvs.launch.xml" if="$(var use_ibvs)">
-      <arg name="param_dir" value="$(var control_param_dir)"/>
-      <arg name="ibvs_file" value="$(var ibvs_file)"/>
-      <arg name="use_sim" value="$(var use_sim)"/>
-    </include>
-  </group>
+  <node pkg="ibvs" exec="ibvs2" name="ibvs" output="screen" if="$(var use_ibvs)">
+    <param name="use_sim_time" value="$(var use_sim)"/>
+  </node>
 </launch>
