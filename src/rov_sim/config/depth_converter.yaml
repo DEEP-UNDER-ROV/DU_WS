@@ -1,9 +1,9 @@
 /**/depth_converter:
   ros__parameters:
     input:
-      topic: camera/depth/image_float
+      topic: rov_perception/camera/depth/image_float
     output:
-      topic: camera/depth/image_rect_raw
+      topic: rov_perception/camera/depth/image_rect_raw
     depth:
       scale: 1000.0
       min_range: 0.52
@@ -16,7 +16,7 @@
       seed: -1
     holes:
       enable: true
-      texture_topic: camera/infra1/image_rect_raw
+      texture_topic: rov_perception/camera/infra1/image_rect_raw
       window: 11
       min_stddev: 1.0
       max_dt: 0.02

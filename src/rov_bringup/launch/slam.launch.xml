@@ -12,9 +12,9 @@
   <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
 
-  <arg name="left_image_topic" default="/corrected/left/image_raw"/>
-  <arg name="right_image_topic" default="/corrected/right/image_raw"/>
-  <arg name="imu_topic" default="/camera/imu"/>
+  <arg name="left_image_topic" default="/rov_perception/corrected/left/image_raw"/>
+  <arg name="right_image_topic" default="/rov_perception/corrected/right/image_raw"/>
+  <arg name="imu_topic" default="/rov_perception/camera/imu"/>
 
   <include file="$(find-pkg-share rov_slam)/launch/rov_slam.launch.xml">
     <arg name="param_dir" value="$(var param_dir)"/>

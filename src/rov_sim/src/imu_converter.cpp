@@ -6,8 +6,8 @@ namespace rov_sim
 ImuConverter::ImuConverter(const rclcpp::NodeOptions & options)
 : Node("imu_converter", options)
 {
-  input_topic_ = declare_parameter<std::string>("input.topic", "camera/imu_raw");
-  output_topic_ = declare_parameter<std::string>("output.topic", "camera/imu");
+  input_topic_ = declare_parameter<std::string>("input.topic", "rov_perception/camera/imu_raw");
+  output_topic_ = declare_parameter<std::string>("output.topic", "rov_perception/camera/imu");
   linear_accel_cov_ = declare_parameter<double>("covariance.linear_accel", 0.01);
   angular_velocity_cov_ = declare_parameter<double>("covariance.angular_velocity", 0.01);
   lazy_ = declare_parameter<bool>("lazy", true);

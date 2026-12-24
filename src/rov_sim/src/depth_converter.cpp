@@ -13,8 +13,8 @@ namespace rov_sim
 DepthConverter::DepthConverter(const rclcpp::NodeOptions & options)
 : Node("depth_converter", options)
 {
-  input_topic_ = declare_parameter<std::string>("input.topic", "camera/depth/image_float");
-  output_topic_ = declare_parameter<std::string>("output.topic", "camera/depth/image_rect_raw");
+  input_topic_ = declare_parameter<std::string>("input.topic", "rov_perception/camera/depth/image_float");
+  output_topic_ = declare_parameter<std::string>("output.topic", "rov_perception/camera/depth/image_rect_raw");
   scale_ = declare_parameter<double>("depth.scale", 1000.0);
   min_range_ = declare_parameter<double>("depth.min_range", 0.0);
   max_range_ = declare_parameter<double>("depth.max_range", 0.0);
@@ -28,7 +28,7 @@ DepthConverter::DepthConverter(const rclcpp::NodeOptions & options)
   rng_.seed(seed < 0 ? std::random_device{}() : static_cast<unsigned>(seed));
 
   holes_enable_ = declare_parameter<bool>("holes.enable", true);
-  holes_topic_ = declare_parameter<std::string>("holes.texture_topic", "camera/infra1/image_rect_raw");
+  holes_topic_ = declare_parameter<std::string>("holes.texture_topic", "rov_perception/camera/infra1/image_rect_raw");
   holes_window_ = declare_parameter<int>("holes.window", 7);
   holes_min_stddev_ = declare_parameter<double>("holes.min_stddev", 3.0);
   holes_max_dt_ = declare_parameter<double>("holes.max_dt", 0.02);

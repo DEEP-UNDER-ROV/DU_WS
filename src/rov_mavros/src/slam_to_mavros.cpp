@@ -79,7 +79,7 @@ SlamToMavros::SlamToMavros(const rclcpp::NodeOptions & options)
 
 void SlamToMavros::loadParameters()
 {
-  input_topic_ = declare_parameter<std::string>("input.topic", "/orb_slam3/pose");
+  input_topic_ = declare_parameter<std::string>("input.topic", "/rov_perception/orb_slam3/pose");
   sensor_frame_ = declare_parameter<std::string>("input.frame", "camera_link");
   base_frame_ = declare_parameter<std::string>("frame.base", "base_link");
   odom_frame_ = declare_parameter<std::string>("frame.odom", "odom");

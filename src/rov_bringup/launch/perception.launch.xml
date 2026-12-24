@@ -34,11 +34,11 @@
   <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
 
-  <arg name="left_image_topic" default="/corrected/left/image_raw"/>
-  <arg name="right_image_topic" default="/corrected/right/image_raw"/>
-  <arg name="left_info_topic" default="/corrected/left/camera_info"/>
-  <arg name="right_info_topic" default="/corrected/right/camera_info"/>
-  <arg name="imu_topic" default="/camera/imu"/>
+  <arg name="left_image_topic" default="/rov_perception/corrected/left/image_raw"/>
+  <arg name="right_image_topic" default="/rov_perception/corrected/right/image_raw"/>
+  <arg name="left_info_topic" default="/rov_perception/corrected/left/camera_info"/>
+  <arg name="right_info_topic" default="/rov_perception/corrected/right/camera_info"/>
+  <arg name="imu_topic" default="/rov_perception/camera/imu"/>
 
   <group unless="$(var use_sim)">
     <include file="$(find-pkg-share jir_image_remapper)/launch/jir_image_remapper.launch.xml" if="$(var use_correction)">
@@ -51,9 +51,9 @@
 
   <group if="$(var use_sim)">
     <node pkg="topic_tools" exec="relay" name="left_ir_relay" output="screen"
-          args="/camera/infra1/image_rect_raw /corrected/left/image_raw"/>
+          args="/rov_perception/camera/infra1/image_rect_raw /rov_perception/corrected/left/image_raw"/>
     <node pkg="topic_tools" exec="relay" name="right_ir_relay" output="screen"
-          args="/camera/infra2/image_rect_raw /corrected/right/image_raw"/>
+          args="/rov_perception/camera/infra2/image_rect_raw /rov_perception/corrected/right/image_raw"/>
   </group>
 
   <group>

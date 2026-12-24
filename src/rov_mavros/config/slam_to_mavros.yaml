@@ -1,7 +1,7 @@
 /**/slam_to_mavros:
   ros__parameters:
     input:
-      topic: /orb_slam3/pose
+      topic: /rov_perception/orb_slam3/pose
       frame: camera_infra1_optical_frame   # frame whose pose ORB-SLAM3 publishes, looked up from base_link in tf
     frame:
       base: base_link

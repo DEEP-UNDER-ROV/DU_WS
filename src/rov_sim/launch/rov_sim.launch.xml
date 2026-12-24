@@ -31,7 +31,7 @@
   <arg name="use_mavproxy" default="false" description="Run MAVProxy; false: SITL sends straight to MAVROS on UDP 5760 + 10 * instance"/>
   <arg name="use_map" default="false" description="Open the MAVProxy map"/>
   <arg name="use_console" default="false" description="Open the MAVProxy console"/>
-  <arg name="use_apriltag" default="false" description="Spawn a tag36h11 AprilTag that moves on /apriltag/cmd_vel"/>
+  <arg name="use_apriltag" default="false" description="Spawn a tag36h11 AprilTag that moves on /rov_sim/apriltag/cmd_vel"/>
   <arg name="tag_id" default="0" description="tag36h11 id, 0..586"/>
   <arg name="tag_size" default="0.2065" description="Black border edge in metres, same as apriltag_ros size"/>
 

@@ -2,8 +2,8 @@ extract_stereo:
   ros__parameters:
     bag_path: ""
 
-    left_topic: "/corrected/left/image_raw"
-    right_topic: "/corrected/right/image_raw"
+    left_topic: "/rov_perception/corrected/left/image_raw"
+    right_topic: "/rov_perception/corrected/right/image_raw"
 
     output_dir: "./stereo_extract_acp_1"
     image_format: "png"

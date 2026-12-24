@@ -1,4 +1,4 @@
-/camera/imu: &imu_qos
+/rov_perception/camera/imu: &imu_qos
   history: keep_last
   depth: 1000
   reliability: best_effort
@@ -14,5 +14,5 @@
     sec: 0
     nsec: 0
   avoid_ros_namespace_conventions: false
-/camera/gyro/sample: *imu_qos
-/camera/accel/sample: *imu_qos
+/rov_perception/camera/gyro/sample: *imu_qos
+/rov_perception/camera/accel/sample: *imu_qos
