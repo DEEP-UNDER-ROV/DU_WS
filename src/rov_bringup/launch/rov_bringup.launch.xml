@@ -19,6 +19,9 @@
   <arg name="tag_id" default="0"/>
   <arg name="tag_size" default="0.2065"/>
   <arg name="real_fc_url" default="serial:///dev/ttyACM0:921600"/>
+  <arg name="gcs_ip"
+       default="$(eval '\'127.0.0.1:14550\' if \'$(var use_sim)\' == \'true\' else \'192.168.2.1:14550\'')"
+       description="GCS ip:port, localhost in sim, the ROV network on the real vehicle"/>
 
   <!-- perception -->
   <arg name="use_camera" default="true"/>
@@ -45,6 +48,7 @@
       <arg name="tag_id" value="$(var tag_id)"/>
       <arg name="tag_size" value="$(var tag_size)"/>
       <arg name="real_fc_url" value="$(var real_fc_url)"/>
+      <arg name="gcs_ip" value="$(var gcs_ip)"/>
     </include>
   </group>
 
