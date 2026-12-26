@@ -2,12 +2,15 @@
   ros__parameters:
     input:
       topic: /rov_perception/orb_slam3/pose
-      frame: camera_infra1_optical_frame   # frame whose pose ORB-SLAM3 publishes, looked up from base_link in tf
+      frame: camera_link                   # frame of the published pose (the wrapper outputs x forward, z up), looked up from base_link in tf
     frame:
       base: base_link
       odom: odom
+      publish_tf: true                     # broadcast map -> odom -> base_link
     attitude:
       topic: /mavros/imu/data              # FC attitude, sets roll, pitch and yaw when anchoring
+    depth:
+      topic: /mavros/global_position/rel_alt   # FC depth, sets odom z when anchoring; the FC resets its height to it
     output:
       topic: /mavros/odometry/out
       max_rate: 30.0                       # Hz, 0 = every message
@@ -18,6 +21,8 @@
     jump:
       distance: 0.5                        # m between two SLAM poses, larger re-anchors odom
       angle: 0.35                          # rad between two SLAM poses
+    gap:
+      time: 1.0                            # s without a SLAM pose, a longer gap aligns odom z with the FC depth again
     origin:
       enable: true
       topic: /mavros/global_position/set_gp_origin

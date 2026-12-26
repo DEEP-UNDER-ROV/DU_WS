@@ -11,6 +11,7 @@ find_package(geometry_msgs REQUIRED)
 find_package(geographic_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 find_package(mavros_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
@@ -29,6 +30,7 @@ ament_target_dependencies(slam_to_mavros
   geographic_msgs
   nav_msgs
   sensor_msgs
+  std_msgs
   tf2
   tf2_ros)
 target_link_libraries(slam_to_mavros Eigen3::Eigen)

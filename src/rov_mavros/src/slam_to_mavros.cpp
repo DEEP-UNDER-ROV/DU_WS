@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <vector>
 
 namespace rov_mavros
 {
@@ -33,6 +34,25 @@ Eigen::Isometry3d toIsometry(const geometry_msgs::msg::Transform & transform)
   return t;
 }
 
+geometry_msgs::msg::TransformStamped toTransform(
+  const Eigen::Isometry3d & t, const std::string & parent, const std::string & child,
+  const builtin_interfaces::msg::Time & stamp)
+{
+  geometry_msgs::msg::TransformStamped out;
+  out.header.stamp = stamp;
+  out.header.frame_id = parent;
+  out.child_frame_id = child;
+  const Eigen::Quaterniond q(t.linear());
+  out.transform.translation.x = t.translation().x();
+  out.transform.translation.y = t.translation().y();
+  out.transform.translation.z = t.translation().z();
+  out.transform.rotation.w = q.w();
+  out.transform.rotation.x = q.x();
+  out.transform.rotation.y = q.y();
+  out.transform.rotation.z = q.z();
+  return out;
+}
+
 Eigen::Vector3d rollPitchYaw(const Eigen::Matrix3d & r)
 {
   const double roll = std::atan2(r(2, 1), r(2, 2));
@@ -58,6 +78,9 @@ SlamToMavros::SlamToMavros(const rclcpp::NodeOptions & options)
 
   tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+  if (publish_tf_) {
+    tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
+  }
 
   odom_pub_ = create_publisher<nav_msgs::msg::Odometry>(output_topic_, 10);
   pose_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(
@@ -66,6 +89,9 @@ SlamToMavros::SlamToMavros(const rclcpp::NodeOptions & options)
   attitude_sub_ = create_subscription<sensor_msgs::msg::Imu>(
     attitude_topic_, rclcpp::SensorDataQoS(),
     std::bind(&SlamToMavros::attitudeCallback, this, std::placeholders::_1));
+  depth_sub_ = create_subscription<std_msgs::msg::Float64>(
+    depth_topic_, rclcpp::SensorDataQoS(),
+    std::bind(&SlamToMavros::depthCallback, this, std::placeholders::_1));
 
   if (origin_enable_) {
     origin_pub_ = create_publisher<geographic_msgs::msg::GeoPointStamped>(origin_topic_, 10);
@@ -83,7 +109,9 @@ void SlamToMavros::loadParameters()
   sensor_frame_ = declare_parameter<std::string>("input.frame", "camera_link");
   base_frame_ = declare_parameter<std::string>("frame.base", "base_link");
   odom_frame_ = declare_parameter<std::string>("frame.odom", "odom");
+  publish_tf_ = declare_parameter<bool>("frame.publish_tf", true);
   attitude_topic_ = declare_parameter<std::string>("attitude.topic", "/mavros/imu/data");
+  depth_topic_ = declare_parameter<std::string>("depth.topic", "/mavros/global_position/rel_alt");
 
   output_topic_ = declare_parameter<std::string>("output.topic", "/mavros/odometry/out");
   max_rate_ = declare_parameter<double>("output.max_rate", 30.0);
@@ -93,6 +121,7 @@ void SlamToMavros::loadParameters()
 
   jump_distance_ = declare_parameter<double>("jump.distance", 0.5);
   jump_angle_ = declare_parameter<double>("jump.angle", 0.35);
+  gap_time_ = declare_parameter<double>("gap.time", 1.0);
 
   origin_enable_ = declare_parameter<bool>("origin.enable", true);
   origin_topic_ = declare_parameter<std::string>(
@@ -113,6 +142,13 @@ void SlamToMavros::attitudeCallback(const sensor_msgs::msg::Imu::ConstSharedPtr 
   fc_attitude_ = Eigen::Quaterniond(o.w, o.x, o.y, o.z).normalized();
 }
 
+void SlamToMavros::depthCallback(const std_msgs::msg::Float64::ConstSharedPtr msg)
+{
+  if (std::isfinite(msg->data)) {
+    fc_z_ = msg->data;
+  }
+}
+
 bool SlamToMavros::lookupBaseToSensor()
 {
   if (base_to_sensor_) {
@@ -129,12 +165,12 @@ bool SlamToMavros::lookupBaseToSensor()
   }
 }
 
-// odom_base is set to the given position with the flight controller's attitude,
+// odom_base is set to the given position with the flight controller's attitude and depth,
 // so the first pose and every pose after a SLAM jump continue where the FC already is
 void SlamToMavros::anchor(const Eigen::Isometry3d & world_base, const Eigen::Vector3d & odom_position)
 {
   Eigen::Isometry3d odom_base = Eigen::Isometry3d::Identity();
-  odom_base.translation() = odom_position;
+  odom_base.translation() << odom_position.x(), odom_position.y(), *fc_z_;
   odom_base.linear() = fc_attitude_->toRotationMatrix();
   odom_from_world_ = odom_base * world_base.inverse();
   ++anchor_count_;
@@ -149,8 +185,14 @@ void SlamToMavros::anchor(const Eigen::Isometry3d & world_base, const Eigen::Vec
   const Eigen::Vector3d rpy = rollPitchYaw(odom_base.linear()) * 180.0 / M_PI;
   RCLCPP_INFO(
     get_logger(), "anchored %s (#%d) at (%.2f, %.2f, %.2f) rpy (%.1f, %.1f, %.1f) deg",
-    odom_frame_.c_str(), anchor_count_, odom_position.x(), odom_position.y(), odom_position.z(),
+    odom_frame_.c_str(), anchor_count_, odom_position.x(), odom_position.y(), *fc_z_,
     rpy.x(), rpy.y(), rpy.z());
+}
+
+// the FC resets its height to odom z when it starts using SLAM again after a gap
+void SlamToMavros::alignDepth(const Eigen::Isometry3d & world_base)
+{
+  odom_from_world_->translation().z() += *fc_z_ - (*odom_from_world_ * world_base).translation().z();
 }
 
 bool SlamToMavros::isJump(const Eigen::Isometry3d & world_base, double & distance, double & angle) const
@@ -158,6 +200,16 @@ bool SlamToMavros::isJump(const Eigen::Isometry3d & world_base, double & distanc
   distance = (world_base.translation() - last_world_base_.translation()).norm();
   angle = Eigen::AngleAxisd(last_world_base_.linear().transpose() * world_base.linear()).angle();
   return distance > jump_distance_ || angle > jump_angle_;
+}
+
+// map -> odom takes the re-anchoring steps, odom -> base_link only steps in depth to match the FC
+void SlamToMavros::broadcastTf(
+  const std_msgs::msg::Header & header, const Eigen::Isometry3d & odom_base)
+{
+  tf_broadcaster_->sendTransform(
+    std::vector<geometry_msgs::msg::TransformStamped>{
+      toTransform(odom_from_world_->inverse(), header.frame_id, odom_frame_, header.stamp),
+      toTransform(odom_base, odom_frame_, base_frame_, header.stamp)});
 }
 
 void SlamToMavros::poseCallback(const geometry_msgs::msg::PoseStamped::ConstSharedPtr msg)
@@ -175,6 +227,12 @@ void SlamToMavros::poseCallback(const geometry_msgs::msg::PoseStamped::ConstShar
     return;
   }
 
+  if (!fc_z_) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 2000, "waiting for depth on %s", depth_topic_.c_str());
+    return;
+  }
+
   const rclcpp::Time stamp(msg->header.stamp, RCL_ROS_TIME);
   const Eigen::Isometry3d world_sensor = toIsometry(msg->pose);
   const Eigen::Isometry3d world_base = world_sensor * base_to_sensor_->inverse();
@@ -188,6 +246,9 @@ void SlamToMavros::poseCallback(const geometry_msgs::msg::PoseStamped::ConstShar
       RCLCPP_WARN(
         get_logger(), "SLAM jumped %.2f m, %.1f deg: re-anchoring", distance, angle * 180.0 / M_PI);
       anchor(world_base, last_odom_base_.translation());
+      has_last_ = false;
+    } else if ((stamp - last_stamp_).seconds() > gap_time_) {
+      alignDepth(world_base);
       has_last_ = false;
     }
   }
@@ -208,6 +269,10 @@ void SlamToMavros::poseCallback(const geometry_msgs::msg::PoseStamped::ConstShar
   last_odom_base_ = odom_base;
   last_stamp_ = stamp;
   has_last_ = true;
+
+  if (publish_tf_) {
+    broadcastTf(msg->header, odom_base);
+  }
 
   if (max_rate_ > 0.0 && last_publish_.nanoseconds() != 0 &&
     (stamp - last_publish_).seconds() < 1.0 / max_rate_)
