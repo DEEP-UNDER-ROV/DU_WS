@@ -1,98 +1,115 @@
 # DU_WS
 
+<div align="center">
+
+<img src="docs/images/rov_gazebo.png" width="800" alt="ROV in the Gazebo simulation">
+
+</div>
+
 ROS 2 workspace for the Deep Under ROV.
 
 Tested on: **Ubuntu 24.04 + ROS 2 Jazzy**.
 
-
 ## Installation
 
-### 1. Clone
+### ROS 2 Jazzy
+
+Add the ROS 2 apt repository ([official guide](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html)), then:
 
 ```bash
+sudo apt update
+sudo apt install -y ros-jazzy-desktop ros-dev-tools
+source /opt/ros/jazzy/setup.bash   # or setup.zsh
+```
+
+### Clone
+
+Some submodules are private, so log in to GitHub first.
+
+```bash
+sudo apt install -y git gh
+gh auth login
 mkdir -p ~/DU_WS && cd ~/DU_WS
 git clone --recursive https://github.com/DEEP-UNDER-ROV/DU_WS.git .
 ```
 
-If you already cloned without `--recursive`:
+### Dependencies
 
 ```bash
 cd ~/DU_WS
-git submodule update --init --recursive
-```
-
-### 2. System dependencies
-
-```bash
-cd ~/DU_WS
-sudo apt update
+sudo rosdep init
 rosdep update
-rosdep install --from-paths src --ignore-src -r -y
+rosdep install --from-paths src --ignore-src -y --skip-keys "gz-cmake3 gz-sim8"
+sudo apt install -y libgsl-dev gstreamer1.0-plugins-ugly python3-pexpect python3-pip
+python3 -m pip install --user --break-system-packages "future>=1.0.0"
+sudo ./src/thirdparty/mavros/mavros/scripts/install_geographiclib_datasets.sh
 ```
 
-### 3. ArduSupri SITL (simulation only)
-
-Install prereqs
-
-```bash
-cd ~/DU_WS/src/rov_supri/thirdparty/Ardusupri
-./Tools/environment_install/install-prereqs-ubuntu.sh -y
-. ~/.profile
-
-```
-
-build the sub
-```bash
-./waf configure --board sitl
-./waf sub
-```
-
-### 4. Build
-
-The first build compiles Pangolin and ORB-SLAM3 through `orb_slam3_vendor`, which takes a while and uses a lot of RAM:
+### Build
 
 ```bash
 cd ~/DU_WS
-MAKEFLAGS=-j4 colcon build
-source install/setup.zsh   # or setup.bash
+source /opt/ros/jazzy/setup.bash   # or setup.zsh
+touch src/rov_perception/thirdparty/ORB-SLAM3/COLCON_IGNORE
+JOBS=2 MAKEFLAGS=-j2 colcon build --executor sequential --cmake-args -DBUILD_PANGOLIN_REALSENSE2=OFF
+source install/setup.bash   # or setup.zsh
 ```
 
+## Docker
+
+Simulation on Linux, instead of the installation above. Install [Docker](https://docs.docker.com/engine/install/ubuntu/), do the Clone step, then:
+
+```bash
+cd ~/DU_WS/docker
+docker compose build
+xhost +local:
+docker compose up sim
+```
 
 ## Running
 
-All top-level launch files live in `rov_bringup`, with their parameters in `rov_bringup/config/`.
+Simulation:
+
+```bash
+ros2 launch rov_bringup rov_bringup.launch.xml use_sim:=true
+```
+
+Real ROV:
+
+```bash
+ros2 launch rov_bringup rov_bringup.launch.xml
+```
 
 <div align="center">
 
-| Launch | Purpose |
-|---|---|
-| `rov.launch.xml` | launch ROV base system |
-| `perception.launch.xml` | Perception pipeline |
-| `slam.launch.xml` | ORB-SLAM3 |
+| Argument         | Default | Purpose                                         |
+| ---------------- | ------- | ----------------------------------------------- |
+| `use_sim`        | `false` | Gazebo and ArduSub SITL instead of the real ROV |
+| `use_perception` | `true`  | perception pipeline                             |
+| `use_slam`       | `false` | ORB-SLAM3                                       |
+| `use_apriltag`   | `false` | AprilTag detection                              |
+| `use_ibvs`       | `false` | IBVS controller                                 |
+| `use_rviz`       | `false` | RViz, with `use_slam`                           |
 
 </div>
 
-use `use_sim:=true` to launch in sim
+Each part can also be launched alone:
+
+<div align="center">
+
+| Launch                         | Purpose               |
+| ------------------------------ | --------------------- |
+| `rov.launch.xml`               | ROV base system       |
+| `perception.launch.xml`        | perception pipeline   |
+| `slam.launch.xml`              | ORB-SLAM3             |
+| `record_camera_imu.launch.xml` | record camera and IMU |
+
+</div>
+
+List all arguments with:
 
 ```bash
-ros2 launch rov_bringup rov.launch.xml
-ros2 launch rov_bringup perception.launch.xml
-ros2 launch rov_bringup slam.launch.xml
+ros2 launch rov_bringup rov_bringup.launch.xml --show-args
 ```
 
-List the available arguments of any launch file with:
-
-```bash
-ros2 launch rov_bringup slam.launch.xml --show-args
-```
-
-### Configuration
-
-Parameters are kept in YAML under `rov_bringup/config/`:
-
-```
-config/
-├── mavros/       MAVROS and bridge parameters
-├── perception/   SLAM, stereo depth, AprilTag parameters
-└── sim/          simulation parameters
-```
+See here for further information: [DU WS wiki](https://github.com/DEEP-UNDER-ROV/DU_WS/wiki)
