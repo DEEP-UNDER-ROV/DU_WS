@@ -1,0 +1,10 @@
+*
+!src
+**/.git
+**/__pycache__
+src/thirdparty/Ardusupri/build
+src/thirdparty/Ardusupri/.lock-waf*
+src/thirdparty/Ardusupri/modules/ChibiOS
+src/thirdparty/realsense/librealsense
+src/rov_perception/thirdparty/Pangolin/scripts/vcpkg
+src/rov_perception/thirdparty/ORB-SLAM3/Examples*

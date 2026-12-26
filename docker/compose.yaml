@@ -1,0 +1,30 @@
+name: du_ws
+
+services:
+  sim:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: du_ws
+    network_mode: host
+    ipc: host
+    environment:
+      DISPLAY: ${DISPLAY}
+      QT_X11_NO_MITSHM: 1
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    devices:
+      - /dev/dri
+    command: ros2 launch rov_bringup rov_bringup.launch.xml use_sim:=true
+
+  rov:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: du_ws
+    network_mode: host
+    ipc: host
+    privileged: true
+    volumes:
+      - /dev:/dev
+    command: ros2 launch rov_bringup rov_bringup.launch.xml
