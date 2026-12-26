@@ -8,7 +8,8 @@
 
 ROS 2 workspace for the Deep Under ROV.
 
-Tested on: **Ubuntu 24.04 + ROS 2 Jazzy**.
+![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white)
+![ROS 2 Jazzy](https://img.shields.io/badge/ROS_2-Jazzy-22314E?logo=ros&logoColor=white)
 
 ## Installation
 
@@ -24,11 +25,8 @@ source /opt/ros/jazzy/setup.bash   # or setup.zsh
 
 ### Clone
 
-Some submodules are private, so log in to GitHub first.
-
 ```bash
-sudo apt install -y git gh
-gh auth login
+sudo apt install -y git
 mkdir -p ~/DU_WS && cd ~/DU_WS
 git clone --recursive https://github.com/DEEP-UNDER-ROV/DU_WS.git .
 ```
@@ -55,9 +53,9 @@ JOBS=2 MAKEFLAGS=-j2 colcon build --executor sequential --cmake-args -DBUILD_PAN
 source install/setup.bash   # or setup.zsh
 ```
 
-## Docker
+## Installation on Docker
 
-If you want to use docker container, install [Docker](https://docs.docker.com/engine/install/ubuntu/), do the Clone step, then:
+If you want to use docker container, install [Docker](https://docs.docker.com/engine/install/ubuntu/), do the [Clone](#clone) step, then:
 
 ```bash
 cd ~/DU_WS/docker
