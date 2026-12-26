@@ -29,7 +29,7 @@
   <arg name="sysid" default="$(eval '$(var instance) + 1')" description="MAVLink system ID, instance + 1 like --auto-sysid"/>
   <arg name="use_d455" default="true" description="Mount the D455"/>
   <arg name="use_multicam" default="false" description="Mount the AR0234 multi camera rig, layout from multicam_layout"/>
-  <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link; y 0.0475 centres the camera body"/>
+  <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link; y 0.0475 centres the camera body. Used by the sim and the real ROV"/>
   <arg name="camera_depth" default="false" description="Simulate the D455 depth stream; the real ROV runs with depth off"/>
   <arg name="camera_color" default="true" description="Simulate the D455 color stream"/>
   <arg name="sensor_noise" default="true" description="IMU noise of the D455, false for ideal data"/>
@@ -83,6 +83,12 @@
       <arg name="use_apriltag" value="$(var use_apriltag)"/>
       <arg name="tag_id" value="$(var tag_id)"/>
       <arg name="tag_size" value="$(var tag_size)"/>
+    </include>
+  </group>
+
+  <group unless="$(var use_sim)">
+    <include file="$(find-pkg-share rov_bringup)/launch/camera_mount.launch.xml" if="$(var use_tf)">
+      <arg name="camera_pose" value="$(var camera_pose)"/>
     </include>
   </group>
 

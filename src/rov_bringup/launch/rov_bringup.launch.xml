@@ -14,6 +14,7 @@
   <arg name="use_d455" default="true"/>
   <arg name="use_multicam" default="false"/>
   <arg name="multicam_layout" default="rig8" description="rig8, rig5, paired, ring or hybrid"/>
+  <arg name="camera_pose" default="0.30,0.0475,0,0,0,0" description="camera_link (infra1) x,y,z,roll,pitch,yaw in base_link, for the sim and the real ROV"/>
   <arg name="use_mavproxy" default="false"/>
   <arg name="use_tag_teleop" default="false" description="Drive the sim AprilTag from an xterm teleop"/>
   <arg name="tag_id" default="0"/>
@@ -42,6 +43,7 @@
       <arg name="use_d455" value="$(var use_d455)"/>
       <arg name="use_multicam" value="$(var use_multicam)"/>
       <arg name="multicam_layout" value="$(var multicam_layout)"/>
+      <arg name="camera_pose" value="$(var camera_pose)"/>
       <arg name="use_mavproxy" value="$(var use_mavproxy)"/>
       <arg name="use_apriltag" value="$(var use_apriltag)"/>
       <arg name="use_tag_teleop" value="$(var use_tag_teleop)"/>

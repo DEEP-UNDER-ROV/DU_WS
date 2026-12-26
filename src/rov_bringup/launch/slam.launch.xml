@@ -1,5 +1,6 @@
 <launch>
   <arg name="use_sim" default="false"/>
+  <arg name="publish_tf" default="false" description="Broadcast map to camera_link; only without slam_to_mavros, which already publishes map to base_link"/>
   <arg name="use_rviz" default="true"/>
 
   <let name="profile" value="sim" if="$(var use_sim)"/>
@@ -29,5 +30,6 @@
     <arg name="imu_topic" value="$(var imu_topic)"/>
     <arg name="use_rviz" value="$(var use_rviz)"/>
     <arg name="use_sim" value="$(var use_sim)"/>
+    <arg name="publish_tf" value="$(var publish_tf)"/>
   </include>
 </launch>
