@@ -57,7 +57,7 @@ source install/setup.bash   # or setup.zsh
 
 ## Docker
 
-Simulation on Linux, instead of the installation above. Install [Docker](https://docs.docker.com/engine/install/ubuntu/), do the Clone step, then:
+If you want to use docker container, install [Docker](https://docs.docker.com/engine/install/ubuntu/), do the Clone step, then:
 
 ```bash
 cd ~/DU_WS/docker
@@ -86,7 +86,7 @@ ros2 launch rov_bringup rov_bringup.launch.xml
 | ---------------- | ------- | ----------------------------------------------- |
 | `use_sim`        | `false` | Gazebo and ArduSub SITL instead of the real ROV |
 | `use_perception` | `true`  | perception pipeline                             |
-| `use_slam`       | `false` | ORB-SLAM3                                       |
+| `use_slam`       | `false` | Underwater visual SLAM                          |
 | `use_apriltag`   | `false` | AprilTag detection                              |
 | `use_ibvs`       | `false` | IBVS controller                                 |
 | `use_rviz`       | `false` | RViz, with `use_slam`                           |
@@ -97,12 +97,12 @@ Each part can also be launched alone:
 
 <div align="center">
 
-| Launch                         | Purpose               |
-| ------------------------------ | --------------------- |
-| `rov.launch.xml`               | ROV base system       |
-| `perception.launch.xml`        | perception pipeline   |
-| `slam.launch.xml`              | ORB-SLAM3             |
-| `record_camera_imu.launch.xml` | record camera and IMU |
+| Launch                         | Purpose                |
+| ------------------------------ | ---------------------- |
+| `rov.launch.xml`               | ROV base system        |
+| `perception.launch.xml`        | perception pipeline    |
+| `slam.launch.xml`              | underwater visual slam |
+| `record_camera_imu.launch.xml` | record camera and IMU  |
 
 </div>
 
